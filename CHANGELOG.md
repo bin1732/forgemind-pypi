@@ -97,6 +97,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   had.
 
 ### Fixed
+- The summary of the gate results now actually summarises. It asked the
+  API for the runs of every workflow without naming which workflow, and
+  that request is a 404 — so the job had been failing on every run, and
+  `continue-on-error` swallowed its own failure, which left the pipeline
+  looking green while the summary said nothing at all. It queries the
+  four workflows one by one now, a workflow with no run on this commit
+  is named as missing, and the job no longer swallows its own failure:
+  a summary that cannot be produced should not read as a pass.
+
 - The mirror repository no longer repeats the gates of this one. The
   mirror holds the same files as the public repository, and the same
   code has already been through the five gates and the four

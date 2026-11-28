@@ -26,7 +26,8 @@ jobs:
     # 私有仓仅有的 Actions 分钟数(它的免费额度只有公开仓的零头,
     # 重门禁一天两次就能吃光)。镜像仓该自己验的是"镜像没跑偏",
     # 那是另一档(ci-mirror-check.yml)。
-    continue-on-error: true
+    # **不要 continue-on-error**:这一档失败却让流水线显示绿,等于没有
+    # 汇总 —— 它自己的失败被吞掉时,谁也看不出它压根没跑成。
     permissions:
       contents: read
       actions: read
@@ -35,19 +36,25 @@ jobs:
       uses: actions/github-script@v9
       with:
         script: |
-          const { data } = await github.rest.actions.listWorkflowRuns({
-            owner: context.repo.owner,
-            repo: context.repo.repo,
-            branch: context.ref.replace('refs/heads/', ''),
-            per_page: 30,
-          });
+          // **逐个工作流查**:listWorkflowRuns 的 workflow_id 是必填的,
+          // 不给就会被拼成空串,请求 404 —— 那一档于是什么都没汇总,
+          // 而它自己的失败还被 continue-on-error 吞掉,流水线照样显示绿。
           const wanted = ['ci-security.yml', 'ci-tests.yml', 'ci-ui.yml', 'ci-lint.yml'];
           const lines = [];
+          const missing = [];
           for (const wf of wanted) {
-            const hit = data.workflow_runs.find(
-              (r) => r.path.endsWith(wf) && r.head_sha === context.sha,
-            );
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: wf,
+              branch: context.ref.replace('refs/heads/', ''),
+              per_page: 20,
+            });
+            const hit = data.workflow_runs.find((r) => r.head_sha === context.sha);
             const state = hit ? (hit.conclusion || hit.status) : 'not-started';
+            if (state === 'not-started') {
+              missing.push(wf);
+            }
             lines.push(`| ${wf} | ${state} |`);
           }
           const body = [
@@ -60,3 +67,9 @@ jobs:
             `提交: ${context.sha}`,
           ].join('\n');
           await core.summary.addRaw(body).write();
+          // 缺了哪一档就说清楚 —— 少一档还报绿,等于没汇总。
+          if (missing.length > 0) {
+            throw new Error(
+              `这次提交上这些工作流没有运行记录: ${missing.join(', ')}`,
+            );
+          }
