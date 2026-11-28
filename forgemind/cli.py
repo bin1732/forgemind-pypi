@@ -707,6 +707,7 @@ def cmd_pick(args):
     from forgemind.core.agents.stock_picker import StockPickerAgent
 
     symbols = args.symbols.split(",") if args.symbols else None
+    default_pool = not symbols
     if not symbols:
         symbols = [
             "600519",
@@ -722,6 +723,11 @@ def cmd_pick(args):
         ]
 
     print(f"Selecting top {args.top_n} from {len(symbols)} symbols...")
+    if default_pool:
+        # 默认候选池是这十几只,不是全市场。不说清楚,读者会以为选的是
+        # 整个市场 —— 而结论只在这十几只里成立。
+        print(f"  候选池(默认): {' '.join(symbols)}")
+        print("  要换范围用 --symbols 传逗号分隔的代码")
     picker = StockPickerAgent()
     picks = asyncio.run(picker.pick(universe=symbols, top_n=args.top_n))
 
@@ -982,6 +988,21 @@ def cmd_info(args):
         print("  CN source: akshare (已安装)")
     else:
         print("  CN source: akshare 未安装 —— 拉 A 股数据要先装它: pip install 'forgemind[cn]'")
+
+    # 决策链路的模型:默认不启用,多空论点由规则生成。功能存在但用户
+    # 不知道它默认关着、怎么开 —— 诊断命令该说清。
+    _prov = (settings.decision_llm_provider or "").strip()
+    if _prov:
+        _model = settings.decision_llm_model or "(默认模型)"
+        print(
+            f"  Decision LLM: {_prov} / {_model} —— 模型写多空论点的措辞,"
+            "事实(读数、证据、权重、下单量)仍由规则给"
+        )
+    else:
+        print(
+            "  Decision LLM: 未配置 —— 多空论点由规则生成(报告会标明来源)。"
+            "设 FORGEMIND_DECISION_LLM_PROVIDER 可让模型写措辞"
+        )
 
     # 组合状态:决策要按真实账户算仓位,而账户状态落在库里。诊断命令该
     # 说清有没有 —— 没有的话 `forgemind agent` 会让你先落一次。

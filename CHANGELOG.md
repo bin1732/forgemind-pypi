@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The diagnostic command now says whether the decision model is on, and
+  how to turn it on. The stock picker now names the pool it picks from:
+  the default pool is a dozen or so symbols, not the whole market, and
+  a conclusion only holds inside the pool it was made in.
+
 - The model can now write the wording of the bull and bear cases.
   **The facts stay with the rules**: the technical readings, the
   evidence, the target weight and the size of the order are all

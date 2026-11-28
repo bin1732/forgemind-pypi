@@ -132,3 +132,43 @@ class TestCommandLineRefusesToInvent:
         assert args.equity is None, args.equity
         assert args.position_qty is None, args.position_qty
         assert args.position_price is None, args.position_price
+
+
+class TestInfoSaysWhetherTheModelIsOn:
+    """诊断命令要说清决策模型开没开 —— 功能存在但用户不知道它默认关着。"""
+
+    def _run_info(self, monkeypatch, **env):
+        import subprocess
+        import sys
+
+        from _path_setup import child_env
+
+        base = child_env(
+            FORGEMIND_DATA_DIR=str(env.pop("data_dir", "/tmp/forgemind-info-check")),
+            FORGEMIND_NONINTERACTIVE="1",
+        )
+        for k, v in env.items():
+            base[k] = v
+        proc = subprocess.run(
+            [sys.executable, "-m", "forgemind.cli", "info"],
+            capture_output=True,
+            text=True,
+            env=base,
+            timeout=180,
+        )
+        return proc.stdout + proc.stderr
+
+    def test_it_says_the_model_is_off_by_default(self, tmp_path, monkeypatch):
+        out = self._run_info(monkeypatch, data_dir=str(tmp_path / "data"))
+        assert "Decision LLM" in out, out[-400:]
+        assert "未配置" in out, out[-400:]
+
+    def test_it_says_which_provider_is_on(self, tmp_path, monkeypatch):
+        out = self._run_info(
+            monkeypatch,
+            data_dir=str(tmp_path / "data"),
+            FORGEMIND_DECISION_LLM_PROVIDER="openai",
+            FORGEMIND_DECISION_LLM_MODEL="gpt-4o-mini",
+        )
+        assert "Decision LLM" in out, out[-400:]
+        assert "openai" in out, out[-400:]
