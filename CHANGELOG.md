@@ -28,7 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The table may have been made by another program or by another version;
   selecting a column that is not there fails the whole query and takes
   the rest of the rows down with it. A table without it reads as "rule",
-  which is what those rows were.
+  which is what those rows were. The column is looked for by trying the
+  query first and falling back, not by asking the catalog in a query of
+  its own: one more query is one more moment of taking the lock, which
+  is enough to hold up a concurrent write.
 
 - The decision detail now carries who wrote the argument. The bull and
   bear cases can be worded by the model; once they are in the library

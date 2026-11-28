@@ -730,13 +730,23 @@ def load_latest_decisions(limit_snapshots: int = 1) -> list[dict]:
         # **别假设 source 列一定在**:这张表可能不是我们建的(别的程序、
         # 别的版本建的),缺列时直接 SELECT 会炸。缺了就当 rule —— 那时的
         # 论点确实都是规则写的。
-        _cols = set(db.query_df("SELECT * FROM portfolio_decision LIMIT 0").columns)
-        _src_expr = "source" if "source" in _cols else "'rule' AS source"
-        rows = db.query_df(
-            "SELECT agent, vote, score, confidence, thesis, evidence, "
-            f"{_src_expr} FROM portfolio_decision WHERE snapshot_id = ? ORDER BY agent",
-            [latest_snap],
-        )
+        #
+        # 平时**只查一次**:先按有这一列查,列不存在才退回去。别为了探列
+        # 多发一条查询 —— 在并发写的场景里,多一次查询就多一次拿锁的时机,
+        # 足以把本来能跑完的并发用例拖住。
+        try:
+            rows = db.query_df(
+                "SELECT agent, vote, score, confidence, thesis, evidence, source "
+                "FROM portfolio_decision WHERE snapshot_id = ? ORDER BY agent",
+                [latest_snap],
+            )
+        except Exception:  # noqa: BLE001 —— 缺列是其中一种,不是唯一一种
+            rows = db.query_df(
+                "SELECT agent, vote, score, confidence, thesis, evidence, "
+                "'rule' AS source FROM portfolio_decision "
+                "WHERE snapshot_id = ? ORDER BY agent",
+                [latest_snap],
+            )
     return [
         {
             "agent": r["agent"],
