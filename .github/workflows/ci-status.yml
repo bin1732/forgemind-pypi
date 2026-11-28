@@ -20,7 +20,12 @@ jobs:
   ci-status:
     name: 汇总校验结论
     runs-on: ubuntu-26.04
-    if: always()
+    if: always() && github.repository == 'bin1732/forgemind-pypi'
+    # **镜像仓不跑这一档**:这一仓的内容与公开仓逐文件一致,同一份代码
+    # 在公开仓已经跑过并全绿 —— 在这儿再跑一遍是重复验证,而且要烧
+    # 私有仓仅有的 Actions 分钟数(它的免费额度只有公开仓的零头,
+    # 重门禁一天两次就能吃光)。镜像仓该自己验的是"镜像没跑偏",
+    # 那是另一档(ci-mirror-check.yml)。
     continue-on-error: true
     permissions:
       contents: read

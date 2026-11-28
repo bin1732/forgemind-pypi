@@ -97,6 +97,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   had.
 
 ### Fixed
+- The mirror repository no longer repeats the gates of this one. The
+  mirror holds the same files as the public repository, and the same
+  code has already been through the five gates and the four
+  post-release checks here. Running them again there verifies the same
+  thing twice and burns the minutes the private repository has: its free
+  allowance is a fraction of the public one, and the full-scale
+  concurrency tier alone runs twice a day for close to an hour.
+  When the allowance runs out and no payment method is on file, GitHub
+  refuses the private jobs outright — the job returns in a second, with
+  no runner and no steps. That is why the mirror's gates have been red:
+  not a defect in the code.
+  Those six tiers are now skipped in the mirror by a repository guard
+  (here they run as before), and the mirror has a tier of its own:
+  whether the mirror has drifted from the public repository. It needs no
+  credentials, because the public repository can be read anonymously.
+
 - A refused request now carries the cross-origin header. The middleware
   order had the credential check outside the cross-origin handling, so a
   refusal never reached it and the response carried no allowed-origin

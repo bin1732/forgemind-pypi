@@ -1,0 +1,49 @@
+# Copyright (c) 2026 灵感引擎工坊 (bin1732)
+# SPDX-License-Identifier: Apache-2.0
+name: Mirror consistency
+# 这一档只跑在镜像仓上(私有仓 forgemind)。
+#
+# 镜像仓是公开仓的镜像:内容逐文件一致,只多一份内部审计文档。它自己
+# 该验的只有一件事 —— **镜像有没有跑偏**。同一份代码在公开仓已经跑过
+# 五档门禁与四档发布后验证,在这边再跑一遍是重复验证,还要烧私有仓仅有
+# 的 Actions 分钟数(免费额度只有公开仓的零头,重门禁一天两次就吃光)。
+#
+# 所以镜像仓的重门禁由仓库守卫跳过,这一档取而代之。
+on:
+  workflow_dispatch:
+  schedule:
+    # 每周一次。镜像只随公开仓的发布提交前进,不需要更勤。
+    - cron: '23 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  mirror-check:
+    name: 镜像与公开仓逐文件一致
+    runs-on: ubuntu-26.04
+    # 只在镜像仓跑;在公开仓上这一档没有意义(自己跟自己比)。
+    if: github.repository == 'bin1732/forgemind'
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: 核对与公开仓是否一致
+      run: |
+        set -euo pipefail
+        # 公开仓是公开的,匿名就能读 —— 这一档不需要任何凭据。
+        python scripts/check_mirror_consistency.py \
+          --upstream bin1732/forgemind-pypi \
+          --allow-prefix docs/
+
+    - name: 记录一致性结论
+      if: always()
+      run: |
+        {
+          echo "### 镜像一致性"
+          echo ""
+          echo "- 上游:bin1732/forgemind-pypi"
+          echo "- 本仓:bin1732/forgemind"
+          echo "- 允许本仓多出:内部审计文档(docs/)"
+        } >> "$GITHUB_STEP_SUMMARY"
