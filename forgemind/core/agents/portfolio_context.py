@@ -915,6 +915,22 @@ def portfolio_manager_node(state: AgentState) -> dict:
     pm_decision = {
         "direction": direction,
         "quantity": quantity,
+        # 决策用的账户 —— 下单量是按它算的,复盘时没有它就核不了:
+        # "按 20 万权益算的 60 股"这句话,没有账户就无从对账。
+        # 它也进了决策日志(日志写的就是这份字典)。
+        "account": {
+            "cash": portfolio_dict.get("cash", 0),
+            "total_equity": total_equity,
+            "equity_basis": portfolio_dict.get("equity_basis", "cost"),
+            "positions": [
+                {
+                    "symbol": pos.get("symbol"),
+                    "quantity": pos.get("quantity"),
+                    "avg_price": pos.get("avg_price"),
+                }
+                for pos in positions
+            ],
+        },
         "data_as_of": {
             "last_date": _last_date,
             "freshness": data_freshness(_last_date),

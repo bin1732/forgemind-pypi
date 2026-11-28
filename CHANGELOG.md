@@ -67,6 +67,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rule's sentence "the model's" is worse than having no model at all.
 
 ### Fixed
+- A decision now carries the account it was computed from. The size of
+  the order is worked out from the cash, the equity and the holdings,
+  and the decision log kept the conclusion without them — so "sixty
+  shares, out of two hundred thousand" could not be checked against
+  anything. The account is in the decision now, and in the log with it.
+
 - The confidence of a decision now counts only the dimensions that have
   real readings. The fundamentals and the news have no source, so their
   confidence is zero — which means "no reading here", not "no trust at

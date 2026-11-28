@@ -263,3 +263,70 @@ class TestConfidenceCountsOnlyTheDimensionsThatHaveReadings:
             fundamentals_analysis={"status": "ok", "confidence": None},
         )
         assert pm["confidence"] == pytest.approx(0.65), pm
+
+
+class TestTheDecisionCarriesItsAccount:
+    """决策要带着它用的账户。
+
+    下单量是按账户算的:"按 20 万权益算的 60 股"这句话,没有账户就无从
+    对账 —— 复盘时看不到当时的现金、权益与持仓,只能看到结论。决策日志
+    写的正是这份字典,所以带上了就一并留下。
+    """
+
+    def _pm(self):
+        from forgemind.core.agents.portfolio_context import portfolio_manager_node
+
+        state = {
+            "symbol": "600519.SH",
+            "portfolio": {
+                "cash": 50_000.0,
+                "total_equity": 200_000.0,
+                "equity_basis": "market",
+                "positions": [{"symbol": "600519.SH", "quantity": 100, "avg_price": 1500.0}],
+            },
+            "technical_analysis": {
+                "status": "ok",
+                "last_close": 120.0,
+                "last_date": "2024-02-09",
+                "ma5": 121.0,
+                "ma20": 118.0,
+                "rsi": 55.0,
+                "macd_hist": 0.3,
+                "signal": "buy",
+                "confidence": 0.6,
+            },
+            "fundamentals_analysis": {"status": "unavailable", "confidence": 0.0},
+            "news_analysis": {"status": "unavailable", "confidence": 0.0},
+            "bull_case": {"target_weight": 0.1, "thesis": "b"},
+            "bear_case": {"max_weight": 0.05, "thesis": "s"},
+        }
+        return portfolio_manager_node(state)["pm_decision"]
+
+    def test_the_account_is_in_the_decision(self):
+        pm = self._pm()
+        account = pm.get("account")
+        assert account, pm
+        assert account["cash"] == 50_000.0, account
+        assert account["total_equity"] == 200_000.0, account
+        assert account["equity_basis"] == "market", account
+        assert account["positions"][0]["symbol"] == "600519.SH", account
+        assert account["positions"][0]["quantity"] == 100, account
+
+    def test_the_decision_log_keeps_it(self):
+        """决策日志写的就是这份字典 ⇒ 账户会一并留下。"""
+        import json
+
+        from forgemind.core.agents.portfolio_context import DecisionLog
+
+        pm = self._pm()
+        log = DecisionLog(
+            log_dir=__import__("pathlib").Path(
+                __import__("tempfile").mkdtemp(prefix="decision-log-")
+            )
+        )
+        log.append("600519.SH", pm)
+        text = log.read("600519.SH")
+        assert "account" in text, text[:300]
+        assert "total_equity" in text, text[:300]
+        # 日志里写的是 JSON,不是给人看的散文 ⇒ 能被机器复核
+        assert json.dumps(pm, default=str)[:40] in text or '"account"' in text
