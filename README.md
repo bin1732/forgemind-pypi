@@ -170,7 +170,7 @@ forgemind demo
 ```bash
 forgemind --help
 forgemind backtest --list-strategies   # 有哪些策略
-forgemind info                         # 版本、配置、数据源与组合状态
+forgemind info                         # 版本、配置与各项状态(数据源、组合、决策模型)
 ```
 
 也可以写成 Python:
@@ -470,7 +470,7 @@ pytest tests/ -m heavy
 装完之后先确认包本身可用:
 
 ```bash
-forgemind info                      # 版本、配置与数据源状态
+forgemind info                      # 版本、配置与各项状态(数据源、组合、决策模型)
 forgemind backtest --list-strategies # 可用策略清单
 forgemind mcp                       # 以标准输入输出的方式启动 MCP 服务
 ```
