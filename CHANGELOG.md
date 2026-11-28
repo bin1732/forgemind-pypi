@@ -24,6 +24,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the model returns nothing usable, the wording falls back to the
   rule's, and the report says which one wrote the sentence. Calling a
   rule's sentence "the model's" is worse than having no model at all.
+- Reading the decisions no longer assumes the table has the new column.
+  The table may have been made by another program or by another version;
+  selecting a column that is not there fails the whole query and takes
+  the rest of the rows down with it. A table without it reads as "rule",
+  which is what those rows were.
+
 - The decision detail now carries who wrote the argument. The bull and
   bear cases can be worded by the model; once they are in the library
   nobody could tell that from a rule's wording, and the two do not

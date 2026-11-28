@@ -83,6 +83,34 @@ class TestSourceSurvivesTheRoundTrip:
         rows = {r["agent"]: r for r in load_latest_decisions()}
         assert rows["Bull"]["source"] == "rule", rows["Bull"]
 
+    def test_a_table_without_the_column_still_reads(self, store):
+        """这张表可能不是我们建的 —— 缺列时读不能炸。
+
+        直接 SELECT 一个不存在的列会整条查询失败,于是连累同一张表里
+        的其它数据都读不出来。缺了就当 rule。
+        """
+        from forgemind.core.data.storage import (
+            DuckDBStorage,
+            load_latest_decisions,
+            save_portfolio_snapshot,
+        )
+
+        snap = save_portfolio_snapshot(_ctx())
+        with DuckDBStorage() as db:
+            db.execute("DROP TABLE portfolio_decision")
+            db.execute(
+                "CREATE TABLE portfolio_decision ("
+                "snapshot_id VARCHAR, agent VARCHAR, vote VARCHAR, score DOUBLE, "
+                "confidence DOUBLE, thesis VARCHAR, evidence VARCHAR)"
+            )
+            db.execute(
+                "INSERT INTO portfolio_decision VALUES "
+                f"('{snap}', 'Bull', 'buy', 3.0, 0.6, '老表里的一行', NULL)"
+            )
+        rows = {r["agent"]: r for r in load_latest_decisions()}
+        assert rows["Bull"]["thesis"] == "老表里的一行", rows
+        assert rows["Bull"]["source"] == "rule", rows
+
     def test_the_column_exists_on_an_old_database(self, store):
         """老库补列 —— 补不上要报出来,不能静默。"""
         from forgemind.core.data.storage import DuckDBStorage, init_duckdb

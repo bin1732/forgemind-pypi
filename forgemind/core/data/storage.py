@@ -727,9 +727,14 @@ def load_latest_decisions(limit_snapshots: int = 1) -> list[dict]:
             return []
         # 拿最近一个 snapshot 的所有 agent
         latest_snap = snap_ids.iloc[0]["snapshot_id"]
+        # **别假设 source 列一定在**:这张表可能不是我们建的(别的程序、
+        # 别的版本建的),缺列时直接 SELECT 会炸。缺了就当 rule —— 那时的
+        # 论点确实都是规则写的。
+        _cols = set(db.query_df("SELECT * FROM portfolio_decision LIMIT 0").columns)
+        _src_expr = "source" if "source" in _cols else "'rule' AS source"
         rows = db.query_df(
-            "SELECT agent, vote, score, confidence, thesis, evidence, source "
-            "FROM portfolio_decision WHERE snapshot_id = ? ORDER BY agent",
+            "SELECT agent, vote, score, confidence, thesis, evidence, "
+            f"{_src_expr} FROM portfolio_decision WHERE snapshot_id = ? ORDER BY agent",
             [latest_snap],
         )
     return [
