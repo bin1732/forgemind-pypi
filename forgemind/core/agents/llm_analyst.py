@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 #: 模型返回的论点太短就不算论点 —— 短于这个长度多半是空话或报错回显。
@@ -77,7 +78,15 @@ async def model_thesis(
         ),
     ]
     try:
-        response = await provider.chat(messages, temperature=0.3, max_tokens=200)
+        # **超时必须真的生效**:provider.chat 可能因为限流、挂起的连接或
+        # 服务端不回应而一直不返回 —— 决策链会跟着它一起挂住。签名上写
+        # 一个 timeout 而函数体里不用,等于给了一层假的安全感。
+        response = await asyncio.wait_for(
+            provider.chat(messages, temperature=0.3, max_tokens=200),
+            timeout=timeout,
+        )
+    except TimeoutError:
+        return {"thesis": None, "reason": f"模型调用超时(超过 {timeout:.0f} 秒)"}
     except Exception as exc:  # noqa: BLE001 —— 任何失败都要能回落规则
         return {"thesis": None, "reason": f"模型调用失败({type(exc).__name__})"}
     finally:

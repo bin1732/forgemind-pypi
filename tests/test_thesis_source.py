@@ -140,3 +140,43 @@ class TestThesisSourceIsHonest:
         prompt = fake.calls[0][-1].content
         assert "MA5" in prompt or "MA20" in prompt, prompt
         assert "120" in prompt or "118" in prompt, prompt
+
+
+class TestTheTimeoutIsReal:
+    """超时参数必须在函数体里真的生效。
+
+    签名上写一个 timeout 而函数体里不用,等于给了一层假的安全感:
+    provider 因为限流、挂起的连接或服务端不回应而不返回时,决策链就
+    跟着它一起挂住 —— 用户看到的是"AI 决策"永远转圈。
+    """
+
+    def test_a_hanging_provider_falls_back(self):
+        import asyncio as _asyncio
+
+        from forgemind.core.agents.llm_analyst import model_thesis
+
+        class _Hang:
+            async def chat(self, messages, temperature=0.7, max_tokens=4096):
+                await _asyncio.sleep(30)
+                return type("R", (), {"content": "永远到不了这里"})()
+
+        outcome = _asyncio.run(
+            model_thesis(_Hang(), "600519.SH", "bull", ["MA5 上穿 MA20"], [], timeout=0.05)
+        )
+        assert outcome["thesis"] is None, outcome
+        assert "超时" in (outcome["reason"] or ""), outcome
+
+    def test_a_normal_provider_is_not_cut_off(self):
+        import asyncio as _asyncio
+
+        from forgemind.core.agents.llm_analyst import model_thesis
+
+        class _Quick:
+            async def chat(self, messages, temperature=0.7, max_tokens=4096):
+                return type("R", (), {"content": "这是一句足够长的论点,来自模型。"})()
+
+        outcome = _asyncio.run(
+            model_thesis(_Quick(), "600519.SH", "bull", ["MA5 上穿 MA20"], [], timeout=5)
+        )
+        assert outcome["thesis"], outcome
+        assert outcome["reason"] is None, outcome
