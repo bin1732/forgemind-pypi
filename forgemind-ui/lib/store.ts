@@ -59,6 +59,9 @@ export interface AgentDecision {
   confidence: number | null;
   thesis: string | null;
   evidence: string | null;
+  /** 论点是谁写的:rule(规则)或 model(模型写的措辞)。
+   * 界面上要标出来 —— 分不出模型结论与规则结论,读的人就只能信。 */
+  source?: string | null;
 }
 
 /** 最近一次 backtest_run 的真实指标 — 由 forgemind backtest 落盘 */

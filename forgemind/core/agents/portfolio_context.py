@@ -764,6 +764,9 @@ def persist_approved_decision(final: dict) -> dict:
             "score": _score_0_5(bull.get("confidence")),
             "confidence": bull.get("confidence"),
             "thesis": str(bull.get("thesis") or "") or None,
+            # 论点是谁写的:模型写的措辞还是规则的。落了库之后还分不出来
+            # 的话,从库里读这份决策的人没法判断。
+            "source": str(bull.get("thesis_source") or "rule"),
             "evidence": "; ".join(bull.get("evidence") or []) or None,
         },
         {
@@ -781,6 +784,8 @@ def persist_approved_decision(final: dict) -> dict:
             "score": _score_0_5(bear.get("confidence")),
             "confidence": bear.get("confidence"),
             "thesis": str(bear.get("thesis") or "") or None,
+            # 同 Bull:论点是谁写的要跟着落库。
+            "source": str(bear.get("thesis_source") or "rule"),
             "evidence": "; ".join(bear.get("evidence") or []) or None,
         },
         {

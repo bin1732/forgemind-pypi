@@ -66,6 +66,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rule's, and the report says which one wrote the sentence. Calling a
   rule's sentence "the model's" is worse than having no model at all.
 
+### Added
+- The decision detail now carries who wrote the argument. The bull and
+  bear cases can be worded by the model; once they are in the library
+  nobody could tell that from a rule's wording, and the two do not
+  carry the same weight. The column is in the table, the rows written
+  before the column existed read as "rule" — which is what they were —
+  and the interface marks the ones the model wrote.
+
 ### Fixed
 - A decision now carries the account it was computed from. The size of
   the order is worked out from the cash, the equity and the holdings,

@@ -79,3 +79,25 @@ describe("AgentDecisionPanel", () => {
     expect(document.body.textContent).toContain("暂无决策");
   });
 });
+
+describe("论点的来源要标出来", () => {
+  it("模型写的措辞标出来,规则写的不标", () => {
+    useAppStore.setState({
+      agentDecisions: [
+        {
+          agent: "Bull", vote: "buy", score: 3, confidence: 0.6,
+          thesis: "均线金叉且量能配合", evidence: null, source: "model",
+        },
+        {
+          agent: "Bear", vote: "hold", score: 1, confidence: 0.3,
+          thesis: "RSI 偏高,追高风险大", evidence: null, source: "rule",
+        },
+      ],
+    } as never);
+    render(<AgentDecisionPanel />);
+    const html = document.body.innerHTML;
+    expect(html).toContain("模型措辞");
+    // 只标一次 —— 规则写的那条不该被标成模型
+    expect(html.match(/模型措辞/g) ?? []).toHaveLength(1);
+  });
+});

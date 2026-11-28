@@ -526,6 +526,10 @@ def _do_init_duckdb_ddl(db_path: str) -> None:
                             confidence DOUBLE,
                             thesis TEXT,
                             evidence TEXT,
+                            -- 论点是谁说的:rule(规则)或 model(模型写的措辞)。
+                            -- 落了库之后还分不出来的话,从库里读这份决策的人
+                            -- 就没法判断它是模型说的还是规则说的。
+                            source VARCHAR,
                             PRIMARY KEY (snapshot_id, agent),
                             -- vote 必须是 buy/sell/hold,NULL 表示"无观点"(unavailable 源)
                             CONSTRAINT chk_dec_vote CHECK (vote IS NULL OR vote IN ('buy','sell','hold')),
@@ -534,6 +538,12 @@ def _do_init_duckdb_ddl(db_path: str) -> None:
                             CONSTRAINT chk_dec_conf CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1))
                         )
                     """)
+        # 老库没有 source 列,补上(补不上的要报出来,不能静默)。
+        # 补列放在建表**之后** —— 放前面的话,表还没建,查列就炸了。
+        _dec_cols = set(db.query_df("SELECT * FROM portfolio_decision LIMIT 0").columns)
+        if "source" not in _dec_cols:
+            db.execute("ALTER TABLE portfolio_decision ADD COLUMN source VARCHAR")
+            logger.info("portfolio_decision_source_column_added")
 
         # === signal_history ===
         # MCP output_signal 落盘 + 桌面 signal-table 读真信号
@@ -650,8 +660,8 @@ def save_portfolio_decisions(snapshot_id: str, decisions: list[dict]) -> int:
             try:
                 db.execute(
                     "INSERT INTO portfolio_decision "
-                    "(snapshot_id, agent, vote, score, confidence, thesis, evidence) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "(snapshot_id, agent, vote, score, confidence, thesis, evidence, source) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     [
                         snapshot_id,
                         agent,
@@ -662,6 +672,7 @@ def save_portfolio_decisions(snapshot_id: str, decisions: list[dict]) -> int:
                         else None,
                         d.get("thesis"),
                         d.get("evidence"),
+                        d.get("source"),
                     ],
                 )
                 written += 1
@@ -717,7 +728,7 @@ def load_latest_decisions(limit_snapshots: int = 1) -> list[dict]:
         # 拿最近一个 snapshot 的所有 agent
         latest_snap = snap_ids.iloc[0]["snapshot_id"]
         rows = db.query_df(
-            "SELECT agent, vote, score, confidence, thesis, evidence "
+            "SELECT agent, vote, score, confidence, thesis, evidence, source "
             "FROM portfolio_decision WHERE snapshot_id = ? ORDER BY agent",
             [latest_snap],
         )
@@ -731,6 +742,9 @@ def load_latest_decisions(limit_snapshots: int = 1) -> list[dict]:
             "confidence": float(r["confidence"]) if not _is_missing(r["confidence"]) else None,
             "thesis": r["thesis"],
             "evidence": r["evidence"],
+            # 老行没有这一列(补列前落的)⇒ 读成 rule:那时的论点确实
+            # 都是规则写的。
+            "source": (str(r["source"]) if r["source"] else "rule"),
         }
         for _, r in rows.iterrows()
     ]

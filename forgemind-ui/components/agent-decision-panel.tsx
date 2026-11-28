@@ -49,6 +49,8 @@ export function AgentDecisionPanel() {
     score: d.score ?? 0,
     confidence: d.confidence ?? null,  // 0-1 真值,forgemind agent 落盘
     reasoning: d.thesis ?? d.evidence ?? "(无详细论据)",
+    // 论点是谁写的 —— 模型写的措辞还是规则的。分不出来,读的人就只能信。
+    source: d.source ?? "rule",
   }));
 
   // 没拉到决策时:显示空态 + 提示跑 forgemind agent,绝不显示假投票
@@ -184,7 +186,14 @@ export function AgentDecisionPanel() {
                   {"☆".repeat(Math.max(0, 5 - Math.round(vote.score)))}
                 </span>
               </div>
-              <div className="mt-1 text-gray-600">{vote.reasoning}</div>
+              <div className="mt-1 text-gray-600">
+                {vote.reasoning}
+                {vote.source === "model" && (
+                  <span className="ml-1 text-[10px] text-muted-foreground">
+                    [模型措辞]
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         ))}
