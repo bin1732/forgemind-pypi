@@ -7,52 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-- A refused request now carries the cross-origin header. The middleware
-  order had the credential check outside the cross-origin handling, so a
-  refusal never reached it and the response carried no allowed-origin
-  header — the browser reported a cross-origin error and hid the real
-  reason (the credentials). The cross-origin handling now sits outermost,
-  and a refusal says what is wrong.
-
-### Fixed
-- The total equity now has one basis. Equity can be read two ways: cash
-  plus the cost of the holdings, and cash plus what they are worth. The
-  interface used the second, the decision used the first — so as soon as
-  a position moved away from its cost, the same "total equity" was two
-  different numbers, and the size the agent worked out did not match
-  what the user could see. The difference was the whole unrealized
-  gain or loss. With the position back at its cost the two agreed,
-  which is why no test ever saw it.
-  The decision, the HTTP endpoint and the MCP tool now all use the
-  market value, taken from the real prices in the library. Where a
-  price is missing they stay on the cost basis as a whole — half at
-  market value and half at cost is harder to read than either — and the
-  report says which basis was used.
-
-- The current weight is now read at market value as well. The equity
-  moved to the market value, but the weight still took the cost of the
-  holdings as its numerator: two bases in one fraction, so a position
-  that moved away from its cost pushed the weight up and the size of the
-  order with it. The size now follows the identity that holds under
-  either base — the order is the difference between the target value
-  and the current value, divided by the price.
-
-### Fixed
-- The README and the interface now say what actually runs. The decision
-  pipeline has six nodes and all six are rules: the bull and bear cases
-  come from technical readings under fixed conditions, while the
-  fundamentals and news nodes report that no source is connected. The
-  nine provider adapters are complete and usable, but nothing in the
-  production path calls them, and `forgemind router-demo` only shows
-  the routing. "AI rationale generation" was a rule that puts sentences
-  together from real factor readings, and "9 LLM providers" sat in the
-  same row of the table as the decision.
-
-  A checker now asks the code rather than the wording: if the production
-  path calls the provider adapters, the note has to go; if it does not,
-  the note must be there and the interface may not say "AI decision".
-
 ### Added
 - The model can now write the wording of the bull and bear cases.
   **The facts stay with the rules**: the technical readings, the
@@ -65,49 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when the model returns nothing usable, the wording falls back to the
   rule's, and the report says which one wrote the sentence. Calling a
   rule's sentence "the model's" is worse than having no model at all.
-
-### Added
 - The decision detail now carries who wrote the argument. The bull and
   bear cases can be worded by the model; once they are in the library
   nobody could tell that from a rule's wording, and the two do not
   carry the same weight. The column is in the table, the rows written
   before the column existed read as "rule" — which is what they were —
   and the interface marks the ones the model wrote.
-
-### Fixed
-- A decision now carries the account it was computed from. The size of
-  the order is worked out from the cash, the equity and the holdings,
-  and the decision log kept the conclusion without them — so "sixty
-  shares, out of two hundred thousand" could not be checked against
-  anything. The account is in the decision now, and in the log with it.
-
-- The confidence of a decision now counts only the dimensions that have
-  real readings. The fundamentals and the news have no source, so their
-  confidence is zero — which means "no reading here", not "no trust at
-  all". Taking the smallest of the three made it zero every time, and
-  the interface showed "confidence 0%" for a decision that was based on a
-  real technical reading.
-
-- The interface now shows the equity the backend computed. The panel
-  worked it out again itself, with a different rule: the backend counts
-  the holdings at their price, the panel at their cost. With a position
-  that moved away from its cost the two numbers differ, and the one the
-  user saw was not the one the decision worked with. The panel now uses
-  the backend's number and says which rule it used.
-
-- The README now names every one of the checks. The list had six entries
-  while the repository runs twenty machine checks, so a reader took the
-  list for the whole. The checker now asks the code: every job in a
-  workflow has to be named in that table, unless it is exempt — the
-  steps of the release pipeline itself, which are the release and not a
-  check of the artifact.
-
-- The HTTP endpoint and the MCP tool now give the portfolio the same
-  shape. They read the same table, but each had its own wording, so a
-  caller had to learn two shapes for one thing. The shape lives in one
-  place now.
-
-### Added
 - A checker for that last one: it reads the production path, and it
   reads the documentation against it.
 - The interface has an output checker of its own. The command line and
@@ -117,27 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   arguments and the responses are scanned, including the state where the
   library is held by another process: that one has to say it cannot read
   the library, not that there is no data.
-
 - A decision now says which day's prices it was based on. The decision
   is dated today, but the prices in the library can be weeks old, and
   nothing said so. The wording is the one the stock picker already
   uses, so the two do not describe the same thing in two different ways.
-
-### Fixed
-- The interface of the signal table now says where a signal came from.
-  The source was in the data all along; the front end dropped it, so a
-  conclusion from the model and a note written by hand looked the same.
-- The unrealized gain of a position is now reported as "not computed"
-  when it was not computed. Reading it as zero says the position has no
-  gain, and a loss of fifty thousand is not the same as no loss.
-- `forgemind info` reports the equity at the market value and says
-  which basis it used, the same number the decision works with.
-- The repository scanner now looks at the files that are ignored as
-  well. Adding a rule to .gitignore hides a file from `git status`, so a
-  rule that gets deleted later would go unnoticed — and the file would
-  still be sitting in the repository, waiting for the next `git add -A`.
-
-### Added
 - The Release page is rewritten on every publish. It names the version
   that was just published, lists the artifacts that are actually
   downloadable, and links to the changelog. It used to keep the text
@@ -169,7 +69,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing was keeping it true.
 - The research example has tests of its own. It had none, and the option
   that makes it useful for a program was broken.
-
 - A checker runs every MCP tool with legal arguments and scans what
   comes back for exception class names, SQL fragments, stack traces and
   local paths. The prompts and the resources are scanned the same way: their
@@ -177,8 +76,91 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A checker runs the commands in several states and compares what they say
   with what they should say. It covers the state where the local store
   cannot be written to, and it covers `etl` while the store is locked.
+- `GET /api/v1/portfolio` returns the portfolio the library really holds —
+  cash, equity and positions. It is where a caller gets the account state
+  that a decision is computed from. When nothing has been stored yet it
+  says so, with the next step, instead of handing out an account nobody
+  had.
 
 ### Fixed
+- A refused request now carries the cross-origin header. The middleware
+  order had the credential check outside the cross-origin handling, so a
+  refusal never reached it and the response carried no allowed-origin
+  header — the browser reported a cross-origin error and hid the real
+  reason (the credentials). The cross-origin handling now sits outermost,
+  and a refusal says what is wrong.
+- The total equity now has one basis. Equity can be read two ways: cash
+  plus the cost of the holdings, and cash plus what they are worth. The
+  interface used the second, the decision used the first — so as soon as
+  a position moved away from its cost, the same "total equity" was two
+  different numbers, and the size the agent worked out did not match
+  what the user could see. The difference was the whole unrealized
+  gain or loss. With the position back at its cost the two agreed,
+  which is why no test ever saw it.
+  The decision, the HTTP endpoint and the MCP tool now all use the
+  market value, taken from the real prices in the library. Where a
+  price is missing they stay on the cost basis as a whole — half at
+  market value and half at cost is harder to read than either — and the
+  report says which basis was used.
+- The current weight is now read at market value as well. The equity
+  moved to the market value, but the weight still took the cost of the
+  holdings as its numerator: two bases in one fraction, so a position
+  that moved away from its cost pushed the weight up and the size of the
+  order with it. The size now follows the identity that holds under
+  either base — the order is the difference between the target value
+  and the current value, divided by the price.
+- The README and the interface now say what actually runs. The decision
+  pipeline has six nodes and all six are rules: the bull and bear cases
+  come from technical readings under fixed conditions, while the
+  fundamentals and news nodes report that no source is connected. The
+  nine provider adapters are complete and usable, but nothing in the
+  production path calls them, and `forgemind router-demo` only shows
+  the routing. "AI rationale generation" was a rule that puts sentences
+  together from real factor readings, and "9 LLM providers" sat in the
+  same row of the table as the decision.
+
+  A checker now asks the code rather than the wording: if the production
+  path calls the provider adapters, the note has to go; if it does not,
+  the note must be there and the interface may not say "AI decision".
+- A decision now carries the account it was computed from. The size of
+  the order is worked out from the cash, the equity and the holdings,
+  and the decision log kept the conclusion without them — so "sixty
+  shares, out of two hundred thousand" could not be checked against
+  anything. The account is in the decision now, and in the log with it.
+- The confidence of a decision now counts only the dimensions that have
+  real readings. The fundamentals and the news have no source, so their
+  confidence is zero — which means "no reading here", not "no trust at
+  all". Taking the smallest of the three made it zero every time, and
+  the interface showed "confidence 0%" for a decision that was based on a
+  real technical reading.
+- The interface now shows the equity the backend computed. The panel
+  worked it out again itself, with a different rule: the backend counts
+  the holdings at their price, the panel at their cost. With a position
+  that moved away from its cost the two numbers differ, and the one the
+  user saw was not the one the decision worked with. The panel now uses
+  the backend's number and says which rule it used.
+- The README now names every one of the checks. The list had six entries
+  while the repository runs twenty machine checks, so a reader took the
+  list for the whole. The checker now asks the code: every job in a
+  workflow has to be named in that table, unless it is exempt — the
+  steps of the release pipeline itself, which are the release and not a
+  check of the artifact.
+- The HTTP endpoint and the MCP tool now give the portfolio the same
+  shape. They read the same table, but each had its own wording, so a
+  caller had to learn two shapes for one thing. The shape lives in one
+  place now.
+- The interface of the signal table now says where a signal came from.
+  The source was in the data all along; the front end dropped it, so a
+  conclusion from the model and a note written by hand looked the same.
+- The unrealized gain of a position is now reported as "not computed"
+  when it was not computed. Reading it as zero says the position has no
+  gain, and a loss of fifty thousand is not the same as no loss.
+- `forgemind info` reports the equity at the market value and says
+  which basis it used, the same number the decision works with.
+- The repository scanner now looks at the files that are ignored as
+  well. Adding a rule to .gitignore hides a file from `git status`, so a
+  rule that gets deleted later would go unnoticed — and the file would
+  still be sitting in the repository, waiting for the next `git add -A`.
 - The full-scale concurrency tier runs again. A refactor had removed the
   step that executes it, so the workflow checked out the source, read the
   manifest and reported success without running a single case. The first
@@ -637,7 +619,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the file base64-encoded unless a different media type is asked for, and
   the parser read the envelope instead of the file, so every field came
   back empty.
-
 - The desktop UI workflow no longer fails at parse time. `hashFiles` is
   only usable in a step condition; at job level it made the workflow fail
   before it could run anything.
@@ -658,7 +639,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The pipeline keeps a record of the dependency installation and of any
   test failure in the repository, so a cause does not have to be dug out
   of the workflow logs.
-
 - A command that cannot read the local store no longer reports
   success. It used to fall back to synthetic prices, print a Sharpe ratio
   that looked like a result and exit with 0; it now exits with 4 and says
@@ -684,8 +664,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The command that resumes a failed release accepts a run whose commit is
   an ancestor of the main branch. It used to insist on the head of the
   branch, which the release itself moves, so the normal case was refused.
-
-### Fixed
 - The failure response of the API no longer carries the name of the
   exception class, and the diagnostic context is cleaned before it goes
   out. The text we wrote ourselves is kept — that is what lets a caller
@@ -700,7 +678,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   required now, the equity is computed from the cash and the positions
   when it is not given, and the desktop application passes the snapshot
   the portfolio really has — and says plainly when there is none.
-
 - The command line no longer makes up an account for the decision. The
   cash, the equity and the held position all carried default values, so
   `forgemind agent --symbol 600519.SH` ran on an account of eighty
@@ -709,15 +686,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a stored one. The account now comes from the portfolio the library
   really holds, or from the arguments; when neither is there, the command
   says so and exits with a usage error.
-
-### Added
-- `GET /api/v1/portfolio` returns the portfolio the library really holds —
-  cash, equity and positions. It is where a caller gets the account state
-  that a decision is computed from. When nothing has been stored yet it
-  says so, with the next step, instead of handing out an account nobody
-  had.
-
-### Fixed
 - The decision now reports the account it was computed from. The
   positions are worked out from the cash, the equity and the holdings,
   and those are normally invisible: without the report, the reader can
@@ -798,7 +766,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The packaging workflow no longer keeps every superseded build in the
   distribution repository. Each run used to leave its own copy of the
   distribution files behind.
-
 ## [v2026.09] - 2026-09-20
 
 Initial public release.
