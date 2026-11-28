@@ -63,8 +63,26 @@ class TestRealRepo:
         )
         assert problems == [], problems
 
-    def test_provider_calls_are_detected_in_production_code(self):
-        """生产代码里真的调了 provider ⇒ 要认出来。"""
-        hits = claims.production_calls_providers()
-        # 当前这仓没有 —— 那正好说明"生产代码没接模型"这件事是真的
-        assert hits == [], hits
+    def test_provider_calls_are_detected_in_production_code(self, tmp_path):
+        """生产代码里真的调了 provider ⇒ 要认出来。
+
+        **用造出来的目录验,不用"当前这仓没有"来验。** 断言"此刻没有
+        provider 调用"测的是现状不是规则 —— 真的把模型接上之后,这条
+        断言就变成负债,而且它红起来的时候看起来像产品坏了,其实只是
+        期望没跟着改。
+        """
+        pkg = tmp_path / "forgemind" / "core"
+        pkg.mkdir(parents=True)
+        (pkg / "x.py").write_text(
+            "from forgemind.core.ai.providers import create_provider\n",
+            encoding="utf-8",
+        )
+        hits = claims.production_calls_providers(tmp_path)
+        assert hits, "生产代码里调了 provider,扫不出来"
+        assert "x.py" in hits[0], hits
+
+    def test_no_provider_call_is_found_in_a_clean_tree(self, tmp_path):
+        pkg = tmp_path / "forgemind" / "core"
+        pkg.mkdir(parents=True)
+        (pkg / "x.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+        assert claims.production_calls_providers(tmp_path) == []

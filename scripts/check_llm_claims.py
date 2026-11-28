@@ -50,11 +50,16 @@ UI_DIRS = ("forgemind-ui/components", "forgemind-ui/lib", "forgemind-ui/app")
 UI_SKIP = ("__tests__", "__mocks__", "node_modules", ".next", "out")
 
 
-def production_calls_providers() -> list[str]:
-    """生产代码里有没有真的调 provider 适配层 —— 返回命中的位置。"""
+def production_calls_providers(root: Path | None = None) -> list[str]:
+    """生产代码里有没有真的调 provider 适配层 —— 返回命中的位置。
+
+    `root` 可以换:测试要用**造出来的**目录验这条规则,而不是靠"当前
+    这仓碰巧合规"来证明。
+    """
+    base = Path(root) if root is not None else REPO
     hits: list[str] = []
-    for path in sorted((REPO / "forgemind").rglob("*.py")):
-        rel = path.relative_to(REPO)
+    for path in sorted((base / "forgemind").rglob("*.py")):
+        rel = path.relative_to(base)
         if rel.parts[:3] == ("forgemind", "core", "ai"):
             continue  # 适配层自己不算
         try:
