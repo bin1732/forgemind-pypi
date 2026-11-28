@@ -55,7 +55,6 @@ def _run(
     allow_file=(),
     include_build_artifacts=False,
 ):
-    import argparse
 
     monkeypatch.setattr(mirror, "upstream_tree", lambda repo_, ref: _upstream(upstream))
     argv = ["check_mirror_consistency.py", "--upstream", "o/r", "--repo", str(repo)]
@@ -142,3 +141,24 @@ if __name__ == "__main__":
     import pytest
 
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+class TestNonAsciiPathsAreNotMistakenForExtraFiles:
+    """含中文的路径不该被算成"多出来的文件"。
+
+    git 默认把非 ASCII 路径转义输出(`"docs/\\351\\225\\234...md"`),
+    拿这个转义路径去比上游给的原始 UTF-8 路径,每个含中文的文件都会
+    被误报 —— 镜像同步于是要一次加一个 --allow-file,既脆弱又吵。
+    """
+
+    def test_a_chinese_path_is_not_reported_as_extra(self, monkeypatch, tmp_path):
+        repo = _make_repo(tmp_path, {"docs/说明.md": "内容\n"})
+        upstream = {"docs/说明.md": _blob_of(repo, "docs/说明.md")}
+        # 上游有同一个文件 ⇒ 本仓不该多出它
+        assert _run(monkeypatch, repo, upstream, allow_prefix=("docs/",)) == 0
+
+    def test_the_local_path_is_the_raw_utf8_one(self, monkeypatch, tmp_path):
+        """本仓这一侧拿到的必须是原始路径,不是转义后的。"""
+        repo = _make_repo(tmp_path, {"docs/说明.md": "内容\n"})
+        files = mirror.local_files(repo)
+        assert "docs/说明.md" in files, sorted(files)

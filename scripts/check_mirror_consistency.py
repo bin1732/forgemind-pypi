@@ -74,9 +74,14 @@ def upstream_tree(repo: str, ref: str) -> tuple[str, dict[str, str]]:
 
 
 def local_files(repo_root: Path) -> dict[str, str]:
-    """本仓受版本控制的文件:路径 → blob sha。"""
+    """本仓受版本控制的文件:路径 → blob sha。
+
+    **core.quotepath=false 是必须的**:git 默认把非 ASCII 路径转义输出
+    (`"docs/\351\225\234...md"`),于是拿这个转义路径去比对上游给的
+    原始 UTF-8 路径,任何含中文的文件都会被算成"多出来的文件"。
+    """
     out = subprocess.run(
-        ["git", "-C", str(repo_root), "ls-files", "-s"],
+        ["git", "-C", str(repo_root), "-c", "core.quotepath=false", "ls-files", "-s"],
         capture_output=True,
         text=True,
         check=True,
