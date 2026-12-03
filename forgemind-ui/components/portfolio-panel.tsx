@@ -46,7 +46,9 @@ export function PortfolioPanel() {
   const backendBasis = useAppStore((s) => s.equityBasis);
   // 有持仓却拿不到现价 → 只能按成本算权益(而且要标出来是成本口径)。
   const missingPrice = portfolio.some((p) => !(p.symbol in currentPrices));
-  const localEquity = cash + portfolio.reduce((sum, p) => sum + p.quantity * livePrices(p), 0);
+  const localEquity = hasSnapshot
+    ? cash + portfolio.reduce((sum, p) => sum + p.quantity * livePrices(p), 0)
+    : null;
   const localBasis = missingPrice ? "cost" : "market";
   const totalEquity = hasSnapshot ? backendEquity ?? localEquity : null;
   // 口径以**后端给的为准**(界面显示的与决策用的必须是同一个);后端没给
