@@ -587,6 +587,196 @@ def check_concurrency_groups_are_not_shared(
     return problems
 
 
+# ---------------------------------------------------------------- 汇总档的契约
+
+SUMMARY_SCRIPT = "scripts/ci_status.py"
+PUBLISH_GATE_SCRIPT = "scripts/gate_check.js"
+
+
+def _on_block(data: dict) -> dict:
+    """取工作流的触发块(YAML 1.1 会把 on 解析成布尔 True,两种都得认)。"""
+    on = data.get("on")
+    if isinstance(on, dict):
+        return on
+    on = data.get(True)
+    return on if isinstance(on, dict) else {}
+
+
+def _push_paths_ignore(data: dict) -> list[str] | None:
+    """取 push 触发的路径忽略清单。没有 push 触发就是 None。"""
+    push = _on_block(data).get("push")
+    if not isinstance(push, dict):
+        return None
+    ignore = push.get("paths-ignore")
+    if ignore is None:
+        return []
+    return [str(item) for item in ignore]
+
+
+def _run_texts(job: dict) -> list[str]:
+    """作业里所有 run 步骤的脚本文本。"""
+    out: list[str] = []
+    for step in job.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        run = step.get("run")
+        if isinstance(run, str):
+            out.append(run)
+    return out
+
+
+def load_summary_gates(repo_root: Path) -> list[str]:
+    """从汇总脚本里读出它要看的门禁清单。
+
+    清单放在脚本里,而不是在检查器里另抄一份 —— 另抄的迟早会少一档,
+    而少的那一档红了没人知道。
+    """
+    path = repo_root / SUMMARY_SCRIPT
+    if not path.is_file():
+        return []
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("forgemind_ci_status_probe", path)
+    if spec is None or spec.loader is None:
+        return []
+    module = importlib.util.module_from_spec(spec)
+    # **必须先登记进 sys.modules**:dataclass 在装饰时要去
+    # sys.modules[cls.__module__] 找模块的命名空间,没登记会直接抛
+    # AttributeError(读清单这件事于是变成"读不出",而不是"清单是空的")。
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+    except Exception:  # 脚本本身坏了 —— 那是别处的判据要报的事
+        return []
+    gates = getattr(module, "GATES", ())
+    return [str(item) for item in gates]
+
+
+def check_summary_gate_contract(
+    workflows: list[tuple[str, dict]],
+    repo_root: Path,
+    gates: list[str],
+) -> list[str]:
+    """汇总档与它汇总的那几档,契约要对得上。
+
+    活证据(公开仓 bin1732/forgemind-pypi,2026-11-28):汇总档的内联脚本
+    没给 workflow_id,请求被拼成 /actions/workflows//runs,平台回 404 ——
+    它没汇总到任何东西,而 continue-on-error 又把它自己的失败吞了,流水线
+    照样显示绿。它还只判"有没有运行记录",不判结论:某一档红着,汇总档
+    照样报绿。README 上"任一档红就不算通过"那一行,说的不是代码做的事。
+
+    这里把四条契约钉住:
+      * 汇总档的结论逻辑在可测的脚本里(仓里的脚本,不是内联 YAML)。
+      * 汇总档与被汇总的那几档,路径过滤完全一致 —— 不一致会出现两种坏
+        情况:汇总档在门禁没跑的时候跑起来(报缺记录,假红),或者门禁跑了
+        而汇总档没跑(没人看结论,覆盖缺口)。
+      * 汇总档不吞自己的失败(作业与步骤都不许带 continue-on-error)。
+      * 汇总档读得到各档的结论(actions: read),并且检出了代码。
+    """
+    problems: list[str] = []
+    by_name = dict(workflows)
+    present_gates = [gate for gate in gates if gate in by_name]
+    if not present_gates:
+        # 这棵树里一个门禁工作流都没有 —— 汇总档的契约在这棵树上不适用。
+        # 检查器要能在别人的工作流树上跑(它检查的是"这棵树对不对",
+        # 不是"这棵树像不像本仓"),不能要求每棵树都有汇总档。
+        return problems
+    summaries: list[tuple[str, dict, str, dict]] = []
+    for name, data in workflows:
+        for job_name, job in (data.get("jobs") or {}).items():
+            if not isinstance(job, dict):
+                continue
+            if any(SUMMARY_SCRIPT in text for text in _run_texts(job)):
+                summaries.append((name, data, job_name, job))
+
+    if not summaries:
+        problems.append(
+            f"没有工作流在跑 {SUMMARY_SCRIPT} —— 汇总档的结论逻辑不在可测的脚本里,"
+            "它要么没人跑,要么退回内联脚本(那种写法测不到)"
+        )
+        return problems
+    if len(summaries) > 1:
+        names = ", ".join(f"{n}:{j}" for n, _d, j, _job in summaries)
+        problems.append(f"有多个工作流在跑 {SUMMARY_SCRIPT}({names}) —— 汇总档只能有一个")
+        return problems
+
+    name, data, job_name, job = summaries[0]
+    summary_ignore = _push_paths_ignore(data)
+    if summary_ignore is None:
+        problems.append(f"{name}: 汇总档没有 push 触发 —— 它不会跟着门禁一起跑,结论没人看")
+    for gate in gates:
+        gate_data = by_name.get(gate)
+        if gate_data is None:
+            problems.append(f"{name}: 要汇总的 {gate} 不在工作流目录里 —— 汇总它等于没汇总")
+            continue
+        gate_ignore = _push_paths_ignore(gate_data)
+        if gate_ignore is None:
+            problems.append(f"{gate}: 没有 push 触发 —— 汇总档等着它的结论,它却不会来")
+            continue
+        if sorted(gate_ignore) != sorted(summary_ignore or []):
+            problems.append(
+                f"{name} 与 {gate} 的路径过滤不一致(汇总档={summary_ignore} 门禁={gate_ignore})"
+                " —— 不一致会出现两种坏情况:汇总档在门禁没跑时跑起来(报缺记录,假红),"
+                "或者门禁跑了而汇总档没跑(没人看结论)"
+            )
+
+    if job.get("continue-on-error"):
+        problems.append(
+            f"{name}:{job_name} 带了 continue-on-error —— 汇总档自己的失败被吞掉,"
+            "流水线照样显示绿,而它压根没汇总成"
+        )
+    for step in job.get("steps") or []:
+        if not isinstance(step, dict):
+            continue
+        if step.get("continue-on-error"):
+            problems.append(
+                f"{name}:{job_name}:{step.get('name', '?')} 带了 continue-on-error "
+                "—— 汇总档自己的失败被吞掉,流水线照样显示绿"
+            )
+
+    permissions = data.get("permissions")
+    actions_read = (
+        isinstance(permissions, dict) and str(permissions.get("actions", "")).lower() == "read"
+    )
+    if not actions_read:
+        problems.append(
+            f"{name}: 汇总档要有 actions: read 权限 —— 读不到各档的运行结论,"
+            "而读不到与没有必须分开报"
+        )
+
+    checked_out = any(
+        "actions/checkout" in str(step.get("uses", ""))
+        for step in job.get("steps") or []
+        if isinstance(step, dict)
+    )
+    if not checked_out:
+        problems.append(f"{name}:{job_name} 没有检出代码 —— 它要跑仓里的 {SUMMARY_SCRIPT}")
+    return problems
+
+
+def check_publish_gate_watches_same_gates(repo_root: Path, gates: list[str]) -> list[str]:
+    """汇总档与发布前那道关,看的必须是同一批门禁。
+
+    两处各抄一份清单,迟早有一处少抄一档 —— 而少抄的那一档红了没人拦。
+    """
+    path = repo_root / PUBLISH_GATE_SCRIPT
+    if not path.is_file():
+        return []
+    text = path.read_text(encoding="utf-8")
+    match = re.search(r"const\s+GATES\s*=\s*\[([^\]]*)\]", text)
+    if not match:
+        return [
+            f"{PUBLISH_GATE_SCRIPT} 里读不出 GATES 清单 —— 汇总档与发布前那道关看的必须是同一批门禁"
+        ]
+    listed = re.findall(r"'([^']+)'", match.group(1))
+    if sorted(listed) != sorted(gates):
+        return [
+            f"汇总档看的门禁({', '.join(gates)})与发布前那道关看的"
+            f"({', '.join(listed)})不是同一批 —— 少看的那一档红了没人拦"
+        ]
+    return []
+
+
 def main(repo_root: Path | None = None) -> int:
     """检查工作流目录,返回进程退出码。
 
@@ -646,6 +836,12 @@ def main(repo_root: Path | None = None) -> int:
     problems.extend(check_concurrency_groups_are_not_shared(concurrency_groups))
     problems.extend(check_release_jobs_are_repo_guarded(workflows))
     problems.extend(check_test_workflows_actually_run_tests(workflows))
+
+    # 汇总档的契约:结论逻辑在可测的脚本里、路径过滤与被汇总的那几档一致、
+    # 不吞自己的失败、读得到各档的结论。
+    gates = load_summary_gates(repo_root)
+    problems.extend(check_summary_gate_contract(workflows, repo_root, gates))
+    problems.extend(check_publish_gate_watches_same_gates(repo_root, gates))
 
     if problems:
         print("工作流脚本写法有问题:")

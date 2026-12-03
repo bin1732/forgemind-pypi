@@ -2,6 +2,26 @@
 # SPDX-License-Identifier: Apache-2.0
 
 name: ForgeMind CI Status
+
+# 关卡汇总:把四档门禁的结论汇到一处,任一档红或缺记录都不算通过。
+#
+# 这一档以前是工作流里的一段内联脚本,有两处要命的地方:
+#
+#   * API 调用没给 workflow_id,请求被拼成 /actions/workflows//runs,
+#     平台回 404 —— 它没汇总到任何东西,而 continue-on-error 又把它自己
+#     的失败吞了,流水线照样显示绿。
+#   * 它只判"有没有运行记录",不判结论 —— 某一档红着,汇总档照样报绿。
+#     README 里"任一档红就不算通过"那一行,说的不是代码做的事。
+#
+# 现在结论怎么算放在 scripts/ci_status.py 里:能单独跑,也能用假数据
+# 双向验(全绿要过、某一档红要拦、缺记录要拦、还在跑要继续等)。
+#
+# **触发范围必须与被汇总的那几档完全一致**(下面的 paths-ignore 与
+# ci-lint / ci-tests / ci-security / ci-ui 一字不差):范围不一致会出现
+# 两种坏情况 —— 汇总档在某一档没跑的时候跑起来(报缺记录,假红),或者
+# 某一档跑了而汇总档没跑(没人看结论,覆盖缺口)。两者都由
+# scripts/check_workflow_scripts.py 挡着。
+
 'on':
   push:
     branches:
@@ -9,13 +29,20 @@ name: ForgeMind CI Status
     - develop
     paths-ignore:
     - ci-status.json
+    - releases/**
+    - pypi/**
   pull_request:
     branches:
     - main
     - develop
   workflow_dispatch: null
+
 permissions:
   contents: read
+  # 要读各档的运行结论,得能读 actions —— 少了这条,汇总会读不到,
+  # 而读不到与"没有"必须分开报。
+  actions: read
+
 jobs:
   ci-status:
     name: 汇总校验结论
@@ -28,48 +55,16 @@ jobs:
     # 那是另一档(ci-mirror-check.yml)。
     # **不要 continue-on-error**:这一档失败却让流水线显示绿,等于没有
     # 汇总 —— 它自己的失败被吞掉时,谁也看不出它压根没跑成。
-    permissions:
-      contents: read
-      actions: read
+    #
+    # 这一档会等那几档跑完再下结论,所以时限要比那几档长。
+    timeout-minutes: 60
     steps:
-    - name: Collect workflow conclusions
-      uses: actions/github-script@v9
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
       with:
-        script: |
-          // **逐个工作流查**:listWorkflowRuns 的 workflow_id 是必填的,
-          // 不给就会被拼成空串,请求 404 —— 那一档于是什么都没汇总,
-          // 而它自己的失败还被 continue-on-error 吞掉,流水线照样显示绿。
-          const wanted = ['ci-security.yml', 'ci-tests.yml', 'ci-ui.yml', 'ci-lint.yml'];
-          const lines = [];
-          const missing = [];
-          for (const wf of wanted) {
-            const { data } = await github.rest.actions.listWorkflowRuns({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              workflow_id: wf,
-              branch: context.ref.replace('refs/heads/', ''),
-              per_page: 20,
-            });
-            const hit = data.workflow_runs.find((r) => r.head_sha === context.sha);
-            const state = hit ? (hit.conclusion || hit.status) : 'not-started';
-            if (state === 'not-started') {
-              missing.push(wf);
-            }
-            lines.push(`| ${wf} | ${state} |`);
-          }
-          const body = [
-            '### 校验结论',
-            '',
-            '| 工作流 | 结论 |',
-            '| --- | --- |',
-            ...lines,
-            '',
-            `提交: ${context.sha}`,
-          ].join('\n');
-          await core.summary.addRaw(body).write();
-          // 缺了哪一档就说清楚 —— 少一档还报绿,等于没汇总。
-          if (missing.length > 0) {
-            throw new Error(
-              `这次提交上这些工作流没有运行记录: ${missing.join(', ')}`,
-            );
-          }
+        python-version: '3.11'
+
+    - name: 汇总各档结论
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: python scripts/ci_status.py

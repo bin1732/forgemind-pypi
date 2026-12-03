@@ -470,3 +470,144 @@ class TestConcurrencyGroupsAreNotShared:
             assert group, f"{name} 没有声明并发组"
         groups = [g for _, g in post_publish]
         assert len(set(groups)) == len(groups), f"这几个工作流共用并发组: {post_publish}"
+
+
+class TestSummaryGateContract:
+    """汇总档的契约:四条都要双向验 —— 破坏哪一条都要报出来。
+
+    活证据(公开仓 bin1732/forgemind-pypi,2026-11-28):汇总档的内联脚本
+    没给 workflow_id,请求 404,什么也没汇总;continue-on-error 又把它自己
+    的失败吞掉,流水线照样绿。它还只判"有没有运行记录",不判结论。
+    """
+
+    GATES = ("ci-security.yml", "ci-tests.yml", "ci-ui.yml", "ci-lint.yml")
+    IGNORE = ["ci-status.json", "releases/**", "pypi/**"]
+
+    def _tree(self, tmp_path, summary_extra="", gate_ignore=None, gates_js=None):
+        """造一棵工作流树:四档门禁 + 一个汇总档。"""
+        import yaml
+
+        workflows_dir = tmp_path / ".github" / "workflows"
+        workflows_dir.mkdir(parents=True)
+        scripts_dir = tmp_path / "scripts"
+        scripts_dir.mkdir()
+
+        ignore = gate_ignore if gate_ignore is not None else self.IGNORE
+        for gate in self.GATES:
+            body = (
+                "name: " + gate + "\n"
+                "'on':\n"
+                "  push:\n"
+                "    branches: [main]\n"
+                "    paths-ignore:\n"
+                + "".join(f"    - {item}\n" for item in ignore)
+                + "jobs:\n"
+                "  job:\n"
+                "    runs-on: ubuntu-26.04\n"
+                "    steps:\n"
+                "    - run: echo hi\n"
+            )
+            (workflows_dir / gate).write_text(body, encoding="utf-8")
+
+        summary = (
+            "name: summary\n"
+            "'on':\n"
+            "  push:\n"
+            "    branches: [main]\n"
+            "    paths-ignore:\n"
+            + "".join(f"    - {item}\n" for item in self.IGNORE)
+            + "permissions:\n"
+            "  contents: read\n"
+            "  actions: read\n"
+            "jobs:\n"
+            "  ci-status:\n"
+            "    runs-on: ubuntu-26.04\n"
+            + summary_extra
+            + "    steps:\n"
+            "    - uses: actions/checkout@v7\n"
+            "    - run: python scripts/ci_status.py\n"
+        )
+        (workflows_dir / "ci-status.yml").write_text(summary, encoding="utf-8")
+
+        gates_literal = ", ".join(f'"{g}"' for g in self.GATES)
+        (scripts_dir / "ci_status.py").write_text(
+            f"GATES = ({gates_literal},)\n", encoding="utf-8"
+        )
+        js_gates = gates_js if gates_js is not None else list(self.GATES)
+        (scripts_dir / "gate_check.js").write_text(
+            "const GATES = [" + ", ".join(f"'{g}'" for g in js_gates) + "];\n",
+            encoding="utf-8",
+        )
+
+        workflows = []
+        for path in sorted(workflows_dir.glob("*.yml")):
+            workflows.append((path.name, yaml.safe_load(path.read_text(encoding="utf-8"))))
+        return workflows
+
+    def test_consistent_tree_has_no_problems(self, tmp_path):
+        workflows = self._tree(tmp_path)
+        gates = list(self.GATES)
+        problems = cws.check_summary_gate_contract(workflows, tmp_path, gates)
+        assert problems == [], problems
+        assert cws.check_publish_gate_watches_same_gates(tmp_path, gates) == []
+
+    def test_mismatched_path_filter_is_reported(self, tmp_path):
+        """路径过滤不一致 —— 汇总档会在门禁没跑的时候跑起来(假红)。"""
+        workflows = self._tree(tmp_path, gate_ignore=["ci-status.json", "releases/**"])
+        problems = cws.check_summary_gate_contract(workflows, tmp_path, list(self.GATES))
+        assert problems, "路径过滤不一致必须报出来"
+        assert any("路径过滤不一致" in item for item in problems), problems
+
+    def test_continue_on_error_is_reported(self, tmp_path):
+        """汇总档吞掉自己的失败 —— 流水线会显示绿,而它压根没汇总成。"""
+        workflows = self._tree(tmp_path, summary_extra="    continue-on-error: true\n")
+        problems = cws.check_summary_gate_contract(workflows, tmp_path, list(self.GATES))
+        assert any("continue-on-error" in item for item in problems), problems
+
+    def test_missing_actions_permission_is_reported(self, tmp_path):
+        workflows = self._tree(tmp_path)
+        for name, data in workflows:
+            if name == "ci-status.yml":
+                data["permissions"] = {"contents": "read"}
+        problems = cws.check_summary_gate_contract(workflows, tmp_path, list(self.GATES))
+        assert any("actions: read" in item for item in problems), problems
+
+    def test_missing_summary_script_is_reported(self, tmp_path):
+        """汇总档不跑那个可测的脚本 —— 结论逻辑就退回没人测的内联写法。"""
+        workflows = self._tree(tmp_path)
+        for name, data in workflows:
+            if name == "ci-status.yml":
+                for job in (data.get("jobs") or {}).values():
+                    job["steps"] = [
+                        step
+                        for step in job.get("steps") or []
+                        if "ci_status.py" not in str(step.get("run", ""))
+                    ]
+        problems = cws.check_summary_gate_contract(workflows, tmp_path, list(self.GATES))
+        assert any("ci_status.py" in item for item in problems), problems
+
+    def test_missing_checkout_is_reported(self, tmp_path):
+        workflows = self._tree(tmp_path)
+        for name, data in workflows:
+            if name == "ci-status.yml":
+                for job in (data.get("jobs") or {}).values():
+                    job["steps"] = [
+                        step
+                        for step in job.get("steps") or []
+                        if "actions/checkout" not in str(step.get("uses", ""))
+                    ]
+        problems = cws.check_summary_gate_contract(workflows, tmp_path, list(self.GATES))
+        assert any("检出代码" in item for item in problems), problems
+
+    def test_publish_gate_watching_a_different_set_is_reported(self, tmp_path):
+        """发布前那道关与汇总档看的不是同一批门禁 —— 少看的那一档红了没人拦。"""
+        self._tree(tmp_path)
+        problems = cws.check_publish_gate_watches_same_gates(
+            tmp_path, list(self.GATES) + ["ci-extra.yml"]
+        )
+        assert problems, "两边看的门禁不一样必须报出来"
+        assert "同一批" in problems[0]
+
+    def test_real_repo_passes_the_contract(self):
+        """真仓要过这一关 —— 判据自己也在被检查的那棵树里。"""
+        assert cws.main(repo_root=REPO) == 0
