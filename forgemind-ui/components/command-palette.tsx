@@ -257,9 +257,16 @@ export function CommandPalette() {
           // 决策刚落库,面板要马上反映出来 —— 否则组合概览还挂着上一次组合,
           // 用户会以为刚才那次批准没生效
           void reloadPortfolio();
+          // 后端没给的数量与价格**不写成 0**:"0 股 @ 0" 看着像
+          // "拍板就是买 0 股",实际是"它没告诉我买了多少".
+          const pm = r?.pm_decision;
+          const decided = pm
+            ? `决策已拍板:${pm.direction ?? "方向未给出"}` +
+              `${pm.quantity != null ? ` ${pm.quantity} 股` : " 数量未给出"}` +
+              `${pm.price != null ? ` @ ${pm.price}` : " 价格未给出"}`
+            : "决策已拍板,但后端没给出决策内容";
           alert(
-            `决策已拍板:${r?.pm_decision?.direction ?? "?"} ` +
-              `${r?.pm_decision?.quantity ?? 0} 股 @ ${r?.pm_decision?.price ?? 0}\n` +
+            `${decided}\n` +
               (persisted?.error
                 ? `落库失败:${persisted.error}`
                 : `已落库:快照 ${persisted?.snapshot_id ?? "-"} · ` +

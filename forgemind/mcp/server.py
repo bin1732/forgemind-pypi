@@ -367,7 +367,8 @@ class ForgeMindMCPServer:
         )
         self._tool(
             "query_portfolio",
-            "查当前组合",
+            "查当前组合 —— 组合状态(现金、权益口径、持仓)、最近的 6 Agent 决策明细、"
+            "最近一次单标的回测的指标(latest_backtest,不是组合的风险指标)",
             {
                 "type": "object",
                 "properties": {},
