@@ -18,7 +18,7 @@ describe("PortfolioPanel", () => {
       cash: null,
       totalEquity: null,
       equityBasis: null,
-      riskMetrics: null,
+      latestBacktest: null,
       dataError: null,
     });
   });

@@ -21,7 +21,8 @@ const BACKEND_LABEL: Record<BackendState, { text: string; dot: string }> = {
 export function PipelineStatus({ backendState = "unsupported" }: { backendState?: BackendState }) {
   const pipelineRunning = useAppStore((s) => s.pipelineRunning);
   const factors = useAppStore((s) => s.factors);  // 真实因子数,来自 MCP resource
-  const riskMetrics = useAppStore((s) => s.riskMetrics);  // 真实 Sharpe 来自 forgemind backtest
+  // 真实 Sharpe 来自最近一次 forgemind backtest(单标的回测的结果)
+  const latestBacktest = useAppStore((s) => s.latestBacktest);
   const activeLayout = useAppStore((s) => s.activeLayout);
   const setActiveLayout = useAppStore((s) => s.setActiveLayout);
   // 拉真 version / duckdb_path,不写死版本号
@@ -51,14 +52,14 @@ export function PipelineStatus({ backendState = "unsupported" }: { backendState?
         {factors.length > 0 && (
           <div>因子: <b className="text-foreground">{factors.length}</b></div>
         )}
-        {riskMetrics && (
+        {latestBacktest && (
           <>
             <div className="text-muted-foreground">·</div>
             <div>Sharpe: <b className="text-foreground">{
-              riskMetrics.sharpe == null ? "—" : riskMetrics.sharpe.toFixed(2)
+              latestBacktest.sharpe == null ? "—" : latestBacktest.sharpe.toFixed(2)
             }</b></div>
             <div className="text-muted-foreground">·</div>
-            <div>n_trades: <b className="text-foreground">{riskMetrics.n_trades ?? "—"}</b></div>
+            <div>n_trades: <b className="text-foreground">{latestBacktest.n_trades ?? "—"}</b></div>
           </>
         )}
       </div>

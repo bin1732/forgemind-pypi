@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { call, mcpTool, on, isTauri, readResource } from "@/lib/tauri";
-import { useAppStore, type FactorMeta, type PortfolioPosition, type AgentDecision, type RiskMetrics, type Signal } from "@/lib/store";
+import { useAppStore, type FactorMeta, type PortfolioPosition, type AgentDecision, type LatestBacktest, type Signal } from "@/lib/store";
 
 /** 记下取数失败的原因。模块级函数拿不到 hook,直接从 store 取。 */
 function noteDataError(message: string) {
@@ -22,7 +22,7 @@ export function useBackend(): BackendState {
   const setCash = useAppStore((s) => s.setCash);
   const setPipelineResult = useAppStore((s) => s.setPipelineResult);
   const setAgentDecisions = useAppStore((s) => s.setAgentDecisions);
-  const setRiskMetrics = useAppStore((s) => s.setRiskMetrics);
+  const setLatestBacktest = useAppStore((s) => s.setLatestBacktest);
   // 总权益与口径由后端算好后给 —— 界面自己再算一遍用的是另一套规则。
   const setTotalEquity = useAppStore((s) => s.setTotalEquity);
   const setEquityBasis = useAppStore((s) => s.setEquityBasis);
@@ -62,7 +62,7 @@ export function useBackend(): BackendState {
         const un = await on("python-sidecar-ready", () => {
           if (!cancelled) setState("ready");
           void refreshPortfolio(setPortfolio, setCash, setTotalEquity, setEquityBasis,
-        setPipelineResult, setAgentDecisions, setRiskMetrics);
+        setPipelineResult, setAgentDecisions, setLatestBacktest);
           void loadCatalog(setFactors, setStrategies, setSymbols);
           void loadSignals(setSignals);
           // 读最新 currentSymbol (避免 stale 闭包: 切 symbol 期间重跑 useEffect
@@ -74,7 +74,7 @@ export function useBackend(): BackendState {
         if (status) {
           setState("ready");
           await refreshPortfolio(setPortfolio, setCash, setTotalEquity, setEquityBasis,
-          setPipelineResult, setAgentDecisions, setRiskMetrics);
+          setPipelineResult, setAgentDecisions, setLatestBacktest);
           await loadCatalog(setFactors, setStrategies, setSymbols);
           await loadSignals(setSignals);
           // 后台算所有因子 IC (5-10s, 不 await — 让 UI 先 ready 显示)
@@ -93,7 +93,7 @@ export function useBackend(): BackendState {
     return () => {
       cancelled = true;
     };
-  }, [setPortfolio, setCash, setTotalEquity, setEquityBasis, setPipelineResult, setAgentDecisions, setRiskMetrics, setFactors, setStrategies, setSymbols, setSignals]);
+  }, [setPortfolio, setCash, setTotalEquity, setEquityBasis, setPipelineResult, setAgentDecisions, setLatestBacktest, setFactors, setStrategies, setSymbols, setSignals]);
 
   return state;
 }
@@ -113,7 +113,7 @@ export async function reloadPortfolio(): Promise<void> {
     s.setEquityBasis,
     s.setPipelineResult,
     s.setAgentDecisions,
-    s.setRiskMetrics,
+    s.setLatestBacktest,
   );
 }
 
@@ -124,7 +124,7 @@ async function refreshPortfolio(
   setEquityBasis: (v: string | null) => void,
   setPipelineResult: (r: unknown) => void,
   setAgentDecisions: (d: AgentDecision[]) => void,
-  setRiskMetrics: (m: RiskMetrics | null) => void,
+  setLatestBacktest: (m: LatestBacktest | null) => void,
 ) {
   let raw: Record<string, unknown> | null = null;
   try {
@@ -179,7 +179,7 @@ async function refreshPortfolio(
   const decisions = (snap.decisions ?? []) as AgentDecision[];
   setAgentDecisions(decisions);
 
-  setRiskMetrics((snap.risk_metrics ?? null) as RiskMetrics | null);
+  setLatestBacktest((snap.latest_backtest ?? null) as LatestBacktest | null);
 }
 
 /** 从 MCP resource 拉真实的因子与策略清单

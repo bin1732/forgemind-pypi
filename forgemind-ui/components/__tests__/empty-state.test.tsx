@@ -23,7 +23,7 @@ describe("空态分得清没有数据与取不到数据", () => {
       agentDecisions: [],
       portfolio: [],
       signals: [],
-      riskMetrics: null,
+      latestBacktest: null,
       dataError: null,
     });
   });

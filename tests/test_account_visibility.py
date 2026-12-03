@@ -224,8 +224,8 @@ class TestBothChannelsSayTheSameThing:
         text = resp["result"]["content"][0]["text"]
         mcp_body = json.loads(text)
 
-        # MCP 额外带两样与组合无关的东西(决策明细与风险指标)
-        mcp_only = {"decisions", "risk_metrics"}
+        # MCP 额外带两样与组合无关的东西(决策明细与最近一次回测指标)
+        mcp_only = {"decisions", "latest_backtest"}
         assert set(api_body) == set(mcp_body) - mcp_only, (
             f"两边形状不同: 接口 {sorted(api_body)} / MCP {sorted(mcp_body)}"
         )

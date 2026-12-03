@@ -13,7 +13,7 @@ import { useAppStore } from "@/lib/store";
 
 describe("PortfolioPanel 现金与权益", () => {
   beforeEach(() => {
-    useAppStore.setState({ portfolio: [], cash: null, riskMetrics: null, currentPrices: {} });
+    useAppStore.setState({ portfolio: [], cash: null, latestBacktest: null, currentPrices: {} });
   });
 
   it("没有组合快照时显示 —,不是 ¥0", () => {

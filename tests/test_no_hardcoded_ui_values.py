@@ -40,8 +40,8 @@ def test_portfolio_panel_no_hardcoded_risk_metrics():
             rf"{re.escape(hardcoded)}\b.*?{label}",   # 1.42 在前 + label
         ):
             assert not re.search(pattern, src, re.DOTALL), (
-                f"portfolio-panel.tsx 仍含硬编码风险指标 {label}={hardcoded};"
-                " 改用 useAppStore().riskMetrics 派生"
+                f"portfolio-panel.tsx 仍含硬编码回测指标 {label}={hardcoded};"
+                " 改用 useAppStore().latestBacktest 派生"
             )
 
 
@@ -66,11 +66,14 @@ def test_agent_decision_panel_no_hardcoded_votes():
         )
 
 
-def test_query_portfolio_returns_decisions_and_risk_metrics():
-    """query_portfolio MCP 工具必须返回 decisions + risk_metrics 字段
+def test_query_portfolio_returns_decisions_and_latest_backtest():
+    """query_portfolio MCP 工具必须返回 decisions + latest_backtest 字段
 
-    之前只返回 positions / cash / total_equity。桌面 6 Agent + 风险指标面板
-    是从这两个新字段拿的。回归这两个字段不能从契约里消失。
+    之前只返回 positions / cash / total_equity。桌面 6 Agent 面板与回测
+    指标面板是从这两个新字段拿的。回归这两个字段不能从契约里消失。
+
+    字段名是 latest_backtest 而不是 risk_metrics:那组数是**单标的回测**
+    的结果,叫 risk_metrics 会被当成"这个组合的风险指标"。
     """
     from forgemind.mcp.server import ForgeMindMCPServer
     import asyncio
@@ -90,12 +93,18 @@ def test_query_portfolio_returns_decisions_and_risk_metrics():
         assert "decisions" in body, (
             "query_portfolio 缺 decisions 字段;桌面 6 Agent 面板将无可显示投票"
         )
-        assert "risk_metrics" in body, (
-            "query_portfolio 缺 risk_metrics 字段;桌面风险指标面板将显示空"
+        assert "latest_backtest" in body, (
+            "query_portfolio 缺 latest_backtest 字段;桌面的回测指标面板将显示空"
+        )
+        # 名字必须说清它是什么:risk_metrics 这个名字会被读成"组合的风险",
+        # 而它是某一个标的的回测结果。
+        assert "risk_metrics" not in body, (
+            "query_portfolio 又出现了 risk_metrics 字段 —— 它指的是单标的回测,"
+            "放在组合视图里会被当成组合的风险指标"
         )
         # 即使没 snapshot 也要返回结构(空列表 / None),不抛 KeyError
         assert isinstance(body["decisions"], list)
-        assert body["risk_metrics"] is None or isinstance(body["risk_metrics"], dict)
+        assert body["latest_backtest"] is None or isinstance(body["latest_backtest"], dict)
 
     asyncio.run(_check())
 

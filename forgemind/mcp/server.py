@@ -1344,7 +1344,7 @@ class ForgeMindMCPServer:
             backtest_run                             ← forgemind backtest 落盘
 
         没有真数据时如实返回 status=empty + 空数组,绝不编造指标。
-        桌面 UI 风险指标读最近一次 backtest_run。
+        latest_backtest 是**单标的**回测的指标,不是组合的风险指标。
         """
         from forgemind.core.data.storage import (
             load_latest_backtest_run,
@@ -1355,7 +1355,11 @@ class ForgeMindMCPServer:
         # 6 Agent 决策 + 最近一次回测指标是无 snapshot 时也可能有用的参考数据
         # (用户可能先跑 forgemind backtest 再跑 agent,反过来也可能),所以始终加载
         decisions = await asyncio.to_thread(load_latest_decisions)
-        risk_metrics = await asyncio.to_thread(load_latest_backtest_run)
+        # 字段叫 latest_backtest 而不是 risk_metrics:这组数是**某一个标的**
+        # 的回测结果,不是这个组合的风险 —— 系统不做组合级回测。名字叫
+        # risk_metrics 时,读的人会当成"这个组合的风险指标",而它其实是
+        # 另一个标的的账。名实相符比字段名好看重要。
+        latest_backtest = await asyncio.to_thread(load_latest_backtest_run)
 
         snapshot = await asyncio.to_thread(load_latest_portfolio)
         # 快照是落盘那一刻的市值,价格后来又变了 —— 读出来的数按现价
@@ -1372,21 +1376,21 @@ class ForgeMindMCPServer:
             return {
                 **view,
                 "decisions": decisions,  # 即便没组合快照,backtest 可能已经跑过
-                "risk_metrics": risk_metrics,
+                "latest_backtest": latest_backtest,
             }
 
-        # 有 portfolio snapshot 时,risk_metrics 按持仓标的匹配(若空则取任意最近)
+        # 有 portfolio snapshot 时,回测指标按持仓标的匹配(若空则取任意最近)
         symbol_hint = snapshot["positions"][0]["symbol"] if snapshot["positions"] else None
         if symbol_hint:
-            risk_metrics = (
+            latest_backtest = (
                 await asyncio.to_thread(lambda: load_latest_backtest_run(symbol_hint))
-                or risk_metrics
+                or latest_backtest
             )
 
         return {
             **view,
             "decisions": decisions,
-            "risk_metrics": risk_metrics,
+            "latest_backtest": latest_backtest,
         }
 
     async def _tool_agent_decide(

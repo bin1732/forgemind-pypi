@@ -65,7 +65,7 @@ export interface AgentDecision {
 }
 
 /** 最近一次 backtest_run 的真实指标 — 由 forgemind backtest 落盘 */
-export interface RiskMetrics {
+export interface LatestBacktest {
   run_id: string;
   ran_at: string;
   symbol: string;
@@ -117,9 +117,10 @@ interface AppState {
   currentPrices: Record<string, number>;
   setCurrentPrice: (symbol: string, price: number) => void;
 
-  // 最近一次回测真实风险指标 — 来自 query_portfolio.risk_metrics
-  riskMetrics: RiskMetrics | null;
-  setRiskMetrics: (m: RiskMetrics | null) => void;
+  // 最近一次**单标的回测**的真实指标 — 来自 query_portfolio.latest_backtest。
+  // 这不是组合的风险指标:系统不做组合级回测,名实要相符。
+  latestBacktest: LatestBacktest | null;
+  setLatestBacktest: (m: LatestBacktest | null) => void;
 
   // 待人工审批的决策 —— 决策准备跑完停在审批前,拍板后才有 pm_decision。
   // thread_id 是拍板的凭据:没有它就批准不了,PM 节点也不会跑。
@@ -233,8 +234,8 @@ export const useAppStore = create<AppState>()(
       setCurrentPrice: (symbol, price) =>
         set((state) => ({ currentPrices: { ...state.currentPrices, [symbol]: price } })),
 
-      riskMetrics: null,
-      setRiskMetrics: (riskMetrics) => set({ riskMetrics }),
+      latestBacktest: null,
+      setLatestBacktest: (latestBacktest) => set({ latestBacktest }),
 
       pendingAgentDecision: null,
       setPendingAgentDecision: (pendingAgentDecision) => set({ pendingAgentDecision }),

@@ -2,8 +2,10 @@
  * PortfolioPanel — 实时组合面板
  * 显示持仓 / 现金 / PnL / 净值曲线 / 风险指标
  *
- * 风险指标(Sharpe / Sortino / Max DD / 胜率)从 useAppStore().riskMetrics 拿,
- * 没有真实回测数据时显示 "—",不填假数字。
+ * "最近一次回测"的指标(Sharpe / Sortino / Max DD / 胜率)从
+ * useAppStore().latestBacktest 拿 —— 那是**单标的回测**的结果,不是这个
+ * 组合的风险指标(系统不做组合级回测)。没有真实回测数据时显示 "—",
+ * 不填假数字。
  * 组合 PnL / 风险指标从 query_portfolio 真拉
  */
 "use client";
@@ -24,11 +26,12 @@ export function PortfolioPanel() {
   const portfolio = useAppStore((s) => s.portfolio);
   const dataError = useAppStore((s) => s.dataError);
   const cash = useAppStore((s) => s.cash);
-  const riskMetrics = useAppStore((s) => s.riskMetrics);
+  const latestBacktest = useAppStore((s) => s.latestBacktest);
   const currentPrices = useAppStore((s) => s.currentPrices);
 
   // 当前价优先取 KLineChart 写进来的 last close;没拉到时回落 avg_price
-  // (没拉到时显式 PnL=0,等 K 线数据流入后变)
+  // —— 但**用回落价算出来的浮盈不算数**:那种情况下要显示"未计算",
+  // 不能显示 ¥0(¥0 看着像"没赚没亏",实际是"还不知道现价")。
   const livePrices = (p: { symbol: string; avg_price: number; quantity: number }) =>
     currentPrices[p.symbol] ?? p.avg_price;
 
@@ -40,15 +43,24 @@ export function PortfolioPanel() {
   // 时两个数不是一个 —— 而用户看到的与 AI 算的必须是同一个。后端没给
   // 才回落到本地算。
   const backendEquity = useAppStore((s) => s.totalEquity);
-  const equityBasis = useAppStore((s) => s.equityBasis);
-  const totalEquity = hasSnapshot
-    ? backendEquity ?? cash + portfolio.reduce((sum, p) => sum + p.quantity * livePrices(p), 0)
-    : null;
+  const backendBasis = useAppStore((s) => s.equityBasis);
+  // 有持仓却拿不到现价 → 只能按成本算权益(而且要标出来是成本口径)。
+  const missingPrice = portfolio.some((p) => !(p.symbol in currentPrices));
+  const localEquity = cash + portfolio.reduce((sum, p) => sum + p.quantity * livePrices(p), 0);
+  const localBasis = missingPrice ? "cost" : "market";
+  const totalEquity = hasSnapshot ? backendEquity ?? localEquity : null;
+  // 口径以**后端给的为准**(界面显示的与决策用的必须是同一个);后端没给
+  // 权益时,才用本地算的,并带上本地的口径。
+  const equityBasis = backendEquity != null ? backendBasis : localBasis;
   const totalCost = hasSnapshot
     ? cash + portfolio.reduce((sum, p) => sum + p.quantity * p.avg_price, 0)
     : null;
-  const pnl = totalEquity != null && totalCost != null ? totalEquity - totalCost : null;
-  const pnlPct = totalCost != null && totalCost > 0 ? (pnl ?? 0) / totalCost : null;
+  // **浮盈算不出来的时候不写 0**。只有按现价算的权益才有浮盈;按成本口径
+  // 给的权益,减掉成本永远是 0 —— 那不是"没赚没亏",是"没算"。
+  const pnlKnown =
+    hasSnapshot && equityBasis === "market" && totalEquity != null && totalCost != null;
+  const pnl = pnlKnown ? (totalEquity as number) - (totalCost as number) : null;
+  const pnlPct = pnl != null && (totalCost as number) > 0 ? pnl / (totalCost as number) : null;
 
   return (
     <div className="space-y-3 p-3">
@@ -94,12 +106,15 @@ export function PortfolioPanel() {
         <div className="space-y-2">
           {portfolio.map((p) => {
             const livePrice = livePrices(p);
-            const unrealized = (livePrice - p.avg_price) * p.quantity;
-            const unrealizedPct = p.avg_price > 0
-              ? (livePrice - p.avg_price) / p.avg_price
-              : 0;
-            // K 线还没拉到时,显式标注占位
+            // K 线还没拉到时,现价是占位,浮盈**算不出来** —— 显示"未计算",
+            // 不显示 ¥0:¥0 看着像"这个持仓没赚没亏",实际是"还不知道现价"。
             const isPlaceholder = !(p.symbol in currentPrices);
+            const unrealized = isPlaceholder
+              ? null
+              : (livePrice - p.avg_price) * p.quantity;
+            const unrealizedPct = isPlaceholder || p.avg_price <= 0
+              ? null
+              : (livePrice - p.avg_price) / p.avg_price;
             return (
               <div key={p.symbol} className="rounded-lg border bg-card p-2">
                 <div className="flex justify-between text-sm font-medium">
@@ -116,10 +131,14 @@ export function PortfolioPanel() {
                 </div>
                 <div className={cn(
                   "mt-1 flex justify-between text-xs font-semibold",
-                  unrealized >= 0 ? "text-green-600" : "text-red-600"
+                  unrealized == null ? "" : unrealized >= 0 ? "text-green-600" : "text-red-600"
                 )}>
-                  <span>{unrealized >= 0 ? "+" : ""}{formatCurrency(unrealized)}</span>
-                  <span>{formatPercent(unrealizedPct)}</span>
+                  <span>
+                    {unrealized == null
+                      ? <span className="italic">未计算</span>
+                      : <>{unrealized >= 0 ? "+" : ""}{formatCurrency(unrealized)}</>}
+                  </span>
+                  <span>{unrealizedPct == null ? "" : formatPercent(unrealizedPct)}</span>
                 </div>
               </div>
             );
@@ -128,40 +147,44 @@ export function PortfolioPanel() {
       </div>
 
       <div>
-        <h3 className="text-sm font-semibold mb-2">风险指标</h3>
+        <h3 className="text-sm font-semibold mb-2">最近一次回测</h3>
         <div className="rounded-lg border bg-card p-3 space-y-1 text-xs">
+          <div className="pb-1 text-[10px] text-muted-foreground">
+            下面是最近一次单标的回测的指标,不是当前组合的风险 ——
+            系统不做组合级回测,组合自己的风险指标现在还没有。
+          </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground">Sharpe</span>
-            <span className="font-mono">{formatRisk(riskMetrics?.sharpe)}</span>
+            <span className="font-mono">{formatRisk(latestBacktest?.sharpe)}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground">Sortino</span>
-            <span className="font-mono">{formatRisk(riskMetrics?.sortino)}</span>
+            <span className="font-mono">{formatRisk(latestBacktest?.sortino)}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground">Max DD</span>
             <span
               className={cn(
                 "font-mono",
-                riskMetrics?.max_drawdown != null && riskMetrics.max_drawdown < 0
+                latestBacktest?.max_drawdown != null && latestBacktest.max_drawdown < 0
                   ? "text-red-600"
                   : ""
               )}
             >
-              {formatPct(riskMetrics?.max_drawdown)}
+              {formatPct(latestBacktest?.max_drawdown)}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-muted-foreground">胜率</span>
-            <span className="font-mono">{formatPct(riskMetrics?.win_rate)}</span>
+            <span className="font-mono">{formatPct(latestBacktest?.win_rate)}</span>
           </div>
-          {riskMetrics?.strategy && (
+          {latestBacktest?.strategy && (
             <div className="border-t pt-1 mt-1 text-[10px] text-muted-foreground">
-              来自最近一次 forgemind backtest · {riskMetrics.strategy}
-              {riskMetrics.symbol ? ` · ${riskMetrics.symbol}` : ""}
+              来自最近一次 forgemind backtest · {latestBacktest.strategy}
+              {latestBacktest.symbol ? ` · ${latestBacktest.symbol}` : ""}
             </div>
           )}
-          {!riskMetrics && (
+          {!latestBacktest && (
             <div className="border-t pt-1 mt-1 text-[10px] text-muted-foreground">
               {dataError ? (
                 <span className="text-destructive">
@@ -169,9 +192,9 @@ export function PortfolioPanel() {
                 </span>
               ) : (
                 <>
-                  暂无真实回测:运行{" "}
+                  还没有回测记录:运行{" "}
                   <code className="font-mono">forgemind backtest --symbol &lt;code&gt;</code>{" "}
-                  后此处显示真实 Sharpe / Max DD
+                  后此处显示那次回测的 Sharpe / Max DD
                 </>
               )}
             </div>

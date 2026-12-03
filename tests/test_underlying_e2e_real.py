@@ -3,7 +3,7 @@
 
 """
 端到端真实跑全链:
-  ETL → backtest → agent → signal → query_portfolio → desktop risk_metrics
+  ETL → backtest → agent → signal → query_portfolio → desktop latest_backtest
 
 不 mock, 真 subprocess 跑每个 CLI, 看 DuckDB 状态 + CLI 退码
 """
