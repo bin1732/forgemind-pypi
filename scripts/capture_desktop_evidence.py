@@ -391,6 +391,20 @@ def start_backend(
     )
 
 
+def _palette_labels(repo_dir: pathlib.Path) -> list[str]:
+    """从界面源码里读出命令面板的命令文案。
+
+    取证脚本不该抄一份命令文案:抄的那份迟早对不上,而对不上的表现是
+    "搜不到那条命令" —— 失败信息看不出是命令没找到还是流程没走通。
+    """
+    src = repo_dir / "forgemind-ui" / "components" / "command-palette.tsx"
+    if not src.is_file():
+        return []
+    import re
+
+    return re.findall(r'label:\s*"([^"]+)"', src.read_text(encoding="utf-8"))
+
+
 def start_static_server(out_dir: pathlib.Path, port: int) -> subprocess.Popen:
     return subprocess.Popen(
         [
@@ -447,6 +461,11 @@ def capture(args: argparse.Namespace) -> int:
             "仓库必须保持干净。请换一个仓库外的目录。"
         )
     out_dir.mkdir(parents=True, exist_ok=True)
+    # **先把旧产物清掉**:目录里留着上一次跑的图片时,这次的清单只列这次
+    # 拍的那几张,看目录的人却会把旧的也当成这次的证据 —— 尤其那张
+    # "决策已拍板并落库",上一轮拍到了、这一轮没拍到,两张图长得一样。
+    for stale in out_dir.glob("*.png"):
+        stale.unlink()
 
     if not STATIC_OUT.is_dir() or not (STATIC_OUT / "index.html").is_file():
         raise SystemExit(
@@ -758,28 +777,37 @@ def _run_browser(
             page.wait_for_timeout(3000)
             return dialogs[-1] if dialogs else ""
 
-        prepared = run_palette_command("AI 决策准备")
-        if "停在人工审批前" not in prepared:
-            problems.append(f"桌面的 AI 决策准备没走通: {prepared[:120]}")
-        approved = run_palette_command("批准刚才的 AI 决策")
-        if "已落库" not in approved:
-            problems.append(f"桌面的审批没有落库: {approved[:120]}")
+        # 命令的文案**从界面源码里读**,不在这儿抄一份:抄的那份迟早
+        # 对不上(命令改过一次名字,这里就再也搜不到那条命令,而失败的
+        # 表现是"没有提示框" —— 看不出是命令没找到还是流程没走通)。
+        labels = _palette_labels(REPO)
+        prepare_label = next((x for x in labels if "决策准备" in x), None)
+        approve_label = next((x for x in labels if "批准" in x), None)
+        if not prepare_label or not approve_label:
+            problems.append("命令面板里找不到「决策准备」或「批准」这两条命令")
         else:
-            # 回到默认布局再拍 —— 决策面板在那边。这张图的名字写着
-            # "决策已拍板并落库",图里却拍的是交易布局、没有决策,证据就
-            # 名不副实:看图的人看不出审批到底发生了什么。
-            page.reload(wait_until="domcontentloaded")
-            page.wait_for_timeout(2500)
-            # 布局会被记住(拍摄时停在交易布局),回到默认布局 —— 决策面板
-            # 只在默认布局里,停在交易布局就拍不到它。
-            default_button = page.get_by_role("button", name="default")
-            if default_button.count() > 0:
-                default_button.first.click()
-                page.wait_for_timeout(1500)
-            # 这一张要的是**真投票**:空状态说明决策还没落库,
-            # 不能拿它当"已拍板"的证据。
-            expect_agent_votes()
-            snap("10-desktop-agent-approved", "桌面端真点一遍人工审批:决策已拍板并落库")
+            prepared = run_palette_command(prepare_label)
+            if "停在人工审批前" not in prepared:
+                problems.append(f"桌面的 AI 决策准备没走通: {prepared[:120]}")
+            approved = run_palette_command(approve_label)
+            if "已落库" not in approved:
+                problems.append(f"桌面的审批没有落库: {approved[:120]}")
+            else:
+                # 回到默认布局再拍 —— 决策面板在那边。这张图的名字写着
+                # "决策已拍板并落库",图里却拍的是交易布局、没有决策,证据就
+                # 名不副实:看图的人看不出审批到底发生了什么。
+                page.reload(wait_until="domcontentloaded")
+                page.wait_for_timeout(2500)
+                # 布局会被记住(拍摄时停在交易布局),回到默认布局 —— 决策面板
+                # 只在默认布局里,停在交易布局就拍不到它。
+                default_button = page.get_by_role("button", name="default")
+                if default_button.count() > 0:
+                    default_button.first.click()
+                    page.wait_for_timeout(1500)
+                # 这一张要的是**真投票**:空状态说明决策还没落库,
+                # 不能拿它当"已拍板"的证据。
+                expect_agent_votes()
+                snap("10-desktop-agent-approved", "桌面端真点一遍人工审批:决策已拍板并落库")
 
         _dump_console(console, problems)
         browser.close()
