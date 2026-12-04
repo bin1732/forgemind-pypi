@@ -21,8 +21,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+# 子进程的工作目录用它;**不要**把仓根塞进 sys.path —— 同一进程里后面的
+# 用例都看得见它,那一档"跑在发布构件上"就会 import 到源码树,等于白跑。
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO))
 
 
 def _run_backtest(*extra: str) -> str:
