@@ -35,6 +35,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -357,8 +358,14 @@ def start_backend(
     port: int,
     log_path: pathlib.Path,
     extra_origins: list[str] | None = None,
+    data_dir: pathlib.Path | None = None,
 ) -> subprocess.Popen:
     env = dict(**__import__("os").environ)
+    if data_dir is not None:
+        # 取证用**副本**:拍板会往库里写(组合快照、决策),直接用用户自己的
+        # 库等于取证脚本改了他的数据;而且进程被杀时会在库里留下一个
+        # 回放不了的写入日志,下一次开库就炸了(实测过:库直接打不开)。
+        env["FORGEMIND_DATA_DIR"] = str(data_dir)
     env["PYTHONPATH"] = str(REPO) + (":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     # 页面是从本地 http 伺服打开的,来源与后端不同 —— 跨源请求要写进
     # 允许来源。产品的默认只放开桌面端 webview 与本地开发端口,这里
@@ -483,11 +490,19 @@ def capture(args: argparse.Namespace) -> int:
     backend_log = out_dir / "backend.log"
     # 静态页的端口要先定下来:后端要按它声明允许来源(见 start_backend)。
     static_port = free_port()
+    # 取证在**库的一份副本**上跑:拍板会写库(组合快照、决策),用用户
+    # 自己的库等于取证脚本改了他的数据;被杀时还会留下一个回放不了的
+    # 写入日志,下一次开库就炸(实测过)。
+    work_data = pathlib.Path(tempfile.mkdtemp(prefix="forgemind-evidence-"))
+    source_data = REPO / "data"
+    if source_data.is_dir():
+        shutil.copytree(source_data, work_data / "data", dirs_exist_ok=True)
     backend = start_backend(
         python_exe,
         port,
         backend_log,
         extra_origins=[f"http://127.0.0.1:{static_port}"],
+        data_dir=work_data,
     )
     static = start_static_server(STATIC_OUT, static_port)
 
@@ -507,6 +522,8 @@ def capture(args: argparse.Namespace) -> int:
                 proc.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 proc.kill()
+        # 取证用的库副本用完就删:它是一次性的,留在磁盘上只是垃圾
+        shutil.rmtree(work_data, ignore_errors=True)
 
     # 工作区脏不脏要写进清单:清单里写着"这是哪个提交拍的",而工作区
     # 脏的时候,画面里可能有还没提交的东西 —— 看图的人会以为那就是那个

@@ -86,13 +86,50 @@ def is_write_failure(exc: BaseException) -> bool:
     return False
 
 
+class LocalStoreCorruptedError(RuntimeError):
+    """本地库坏了(上次写库时进程被中断,留下了一段回放不了的写入日志)。
+
+    与"被占着""写不进去"都不是一回事:那两个做完对应的动作就能继续,
+    这个是库本身的状态不对 —— 再重试一百次也一样打不开。
+
+    真实发生过:桌面端在写库时被杀掉,留下一个回放不了的 WAL,之后本地
+    库一直打不开,界面只说"原因见服务日志":用户既不知道怎么修,也不知道
+    把那个 .wal 挪走就能把大部分数据救回来。
+
+    原始报错里有本机路径,不往外带。
+    """
+
+    def __init__(self, path: str | None = None):
+        self.path = path
+        super().__init__(
+            "本地库打不开 —— 上次写库时进程被中断,留下了一段回放不了的写入日志(WAL)。"
+            "把库同目录下的 main.db.wal 改名备份掉(不要删),库就能打开:"
+            "丢的只是最后一次写入的那几条记录,其余数据还在。"
+        )
+
+
+def is_corrupted_store_error(exc: BaseException) -> bool:
+    """这个异常是不是"库本身坏了"(写入日志回放失败)。
+
+    DuckDB 报的是内部错误,消息里有一句 "Failure while replaying WAL
+    file" —— 认这一句就够,不去认异常类型(那个类型也可能变)。
+    """
+    if isinstance(exc, LocalStoreCorruptedError):
+        return True
+    text = str(exc)
+    return "replaying WAL" in text
+
+
 def is_resource_error(exc: BaseException) -> bool:
     """这个异常是不是"资源类"(库被占着 / 存储写不进去)。
 
     这两类都是"环境暂时用不了":用户做完对应的动作就能继续 —— 关掉
     占着库的进程,或清出磁盘空间。命令行的退出码表把这一类归到 4。
+
+    库本身坏了(写入日志回放失败)也归这一类:退出码是 4,但给用户的
+    下一步不一样 —— 见 resource_unavailable_reason。
     """
-    return isinstance(exc, (LocalStoreLockedError, LocalStoreWriteError))
+    return isinstance(exc, (LocalStoreLockedError, LocalStoreWriteError, LocalStoreCorruptedError))
 
 
 def bare_symbol(symbol: str) -> str:
@@ -153,6 +190,8 @@ def resource_unavailable_reason(exc: BaseException) -> str:
             "本地库写不进去(磁盘满了、配额用完了,或没有写权限)。"
             "清出空间或改好权限后重试,或用 FORGEMIND_DATA_DIR 换个目录。"
         )
+    if isinstance(exc, LocalStoreCorruptedError):
+        return str(exc)
     return "本地库暂时用不了。"
 
 
@@ -249,6 +288,10 @@ class DuckDBStorage:
                 try:
                     root = duckdb.connect(self.path)
                 except Exception as exc:
+                    # 库本身坏了(上次写库时进程被中断,留下回放不了的写入
+                    # 日志)→ 一件可识别的事:重试没有用,要说的是怎么修。
+                    if is_corrupted_store_error(exc):
+                        raise LocalStoreCorruptedError(self.path) from None
                     # 库被别的进程占着 → 一件可识别的事,不是"连不上"。
                     # 原始报错里有本机路径,不往外带。
                     if is_lock_conflict(exc):
@@ -444,8 +487,17 @@ def init_duckdb(wait_for_lock: bool = False):
                 _do_init_duckdb_ddl(settings.duckdb_path)
                 _init_done_for.add(settings.duckdb_path)
                 return
-            except (LocalStoreLockedError, duckdb.IOException, duckdb.OperationalError) as e:
+            except (
+                LocalStoreLockedError,
+                duckdb.IOException,
+                duckdb.OperationalError,
+                duckdb.InternalException,
+            ) as e:
                 last_err = e
+                if is_corrupted_store_error(e):
+                    # 库本身坏了:再重试也没有用(每次都是同一个回放失败),
+                    # 说清怎么修,别让它重试四十次再报一句听不懂的错。
+                    raise LocalStoreCorruptedError(settings.duckdb_path) from None
                 err_str = str(e).lower()
                 is_lock = (
                     isinstance(e, LocalStoreLockedError)
