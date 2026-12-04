@@ -16,6 +16,7 @@ const DECISION = {
   score: 0.4,
   confidence: 0.5,
   thesis: "无技术面数据,无法给出论据",
+  evidence: "无技术面数据",
   source: "rule",
 };
 

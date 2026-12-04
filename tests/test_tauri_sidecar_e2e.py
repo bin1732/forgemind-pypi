@@ -96,14 +96,23 @@ def tauri_sidecar():
 def _http_post(url, data):
     req = urllib.request.Request(
         url, data=json.dumps(data).encode("utf-8"),
-        headers={"Content-Type": "application/json"}, method="POST",
+        # 本机端点只接桌面端调用:缺这个头会被挡成 403(这一档在常规
+        # 流水线里跳过,本地这一档才跑得到 —— 漏了头只有本地才发现)
+        headers={
+            "Content-Type": "application/json",
+            "X-ForgeMind-Client": "tauri-sidecar",
+        },
+        method="POST",
     )
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
 def _http_get(url):
-    req = urllib.request.Request(url, method="GET")
+    # 同 _http_post:本机端点只接桌面端调用,缺这个头会被挡成 403
+    req = urllib.request.Request(
+        url, method="GET", headers={"X-ForgeMind-Client": "tauri-sidecar"}
+    )
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read().decode("utf-8"))
 

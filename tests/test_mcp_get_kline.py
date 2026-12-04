@@ -27,12 +27,21 @@ def _call(**kw):
 
 class TestNoFabrication:
     def test_missing_database_reports_no_data_not_an_exception(self, workdir):
+        """库里没有这个标的时,给的是包内置的真实历史样本 —— 并标明它。
+
+        之前这里断言 no_data:刚装上还没跑过 etl 的用户,桌面端 K 线是
+        一片空白,而包里明明带着一份真实历史样本(命令行的 demo 用的就是
+        它)。样本是历史事实、不是编的数,但也不是用户自己的数据 —— 所以
+        status 与 data_source 都要写明。
+        """
         r = _call(symbol="600519")
-        assert r["status"] == "no_data"
-        assert r["bars"] == []
+        assert r["status"] == "bundled_sample"
+        assert r["data_source"] == "bundled_sample"
+        assert len(r["bars"]) > 0, "样本要给的是真行情,不是空数组"
         # 必须是能指导下一步的话,而不是 DuckDB 的原始 CatalogException
-        assert "etl" in r["message"].lower()
+        assert "etl" in r["hint"].lower()
         assert "CatalogException" not in r["message"]
+        assert "样本" in r["message"]
 
     def test_empty_symbol_rejected(self, workdir):
         r = _call(symbol="")
