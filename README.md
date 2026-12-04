@@ -444,11 +444,11 @@ $ forgemind agent --symbol 600519.SH --cash 100000
 
 ```bash
 pytest tests/ -v
-# 695 test files · 10594 tests
+# 696 test files · 10597 tests
 
 # 常规档位:真实业务用例,起真实子进程与真实数据库
 pytest tests/ -m "not heavy"
-# 8754 cases
+# 8757 cases
 
 # 重并发档位:百万级真实运算,单独用更宽的超时执行
 pytest tests/ -m heavy
@@ -497,7 +497,6 @@ forgemind mcp                       # 以标准输入输出的方式启动 MCP �
 | 关卡汇总 | 汇总四档门禁的结论,任一档红或缺运行记录都不算通过 | `ci-status.yml` / 汇总校验结论 |
 | 重并发完整规模 | 关掉按文件分组抽样，把重并发档的全部用例完整跑一遍 | `ci-heavy-full.yml` / 重并发测试 (完整规模) |
 | 装出来的构件 | 下载发布出去的那一个 wheel,装进干净环境,把全量测试跑在上面 | `ci-wheel-suite.yml` / 全量测试跑在发布出去的 wheel 上 |
-| 镜像没跑偏 | 镜像仓的代码与公开仓逐文件一致(那一档只在镜像仓上跑) | `ci-mirror-check.yml` / 镜像与公开仓逐文件一致 |
 
 所有检查跑的都是 main 上"即将发布的那一份提交"。两条路径互相独立:
 一条在源码树上跑,另一条在**用户真正装到手上的那个 wheel** 上跑 ——

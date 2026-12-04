@@ -155,6 +155,12 @@ export function PortfolioPanel() {
             下面是最近一次单标的回测的指标,不是当前组合的风险 ——
             系统不做组合级回测,组合自己的风险指标现在还没有。
           </div>
+          {/* 合成行情跑出来的指标不是回测结论,写出来 */}
+          {latestBacktest?.data_source === "synthetic" && (
+            <div className="pb-1 text-[10px] text-destructive">
+              这组指标跑在随机合成的行情上(非真实市场),不是真实回测结果。
+            </div>
+          )}
           <div className="flex justify-between">
             <span className="text-muted-foreground">Sharpe</span>
             <span className="font-mono">{formatRisk(latestBacktest?.sharpe)}</span>

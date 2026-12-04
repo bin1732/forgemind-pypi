@@ -60,6 +60,13 @@ export function PipelineStatus({ backendState = "unsupported" }: { backendState?
             }</b></div>
             <div className="text-muted-foreground">·</div>
             <div>n_trades: <b className="text-foreground">{latestBacktest.n_trades ?? "—"}</b></div>
+            {/* 合成行情跑出来的指标不是回测结论,要在界面上写出来 */}
+            {latestBacktest.data_source === "synthetic" && (
+              <>
+                <div className="text-muted-foreground">·</div>
+                <div className="text-destructive">合成行情,非真实回测</div>
+              </>
+            )}
           </>
         )}
       </div>

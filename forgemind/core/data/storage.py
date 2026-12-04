@@ -574,6 +574,10 @@ def _do_init_duckdb_ddl(db_path: str) -> None:
                             ran_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                             symbol VARCHAR,
                             strategy VARCHAR,
+                            -- 数据来源:real=库里真行情;synthetic=随机合成(非真实市场)。
+                            -- 这一列不落,合成行情跑出来的指标与真行情跑出来的
+                            -- 指标就没法区分,读的人会把随机游走当成回测结果。
+                            data_source VARCHAR,
                             total_return DOUBLE,
                             sharpe DOUBLE,
                             sortino DOUBLE,
@@ -586,6 +590,12 @@ def _do_init_duckdb_ddl(db_path: str) -> None:
                             CONSTRAINT chk_bt_ntrades CHECK (n_trades IS NULL OR n_trades >= 0)
                         )
                     """)
+        # 老库没有 data_source 列,补上(补不上的要报出来,不能静默)。
+        # 补列放在建表**之后** —— 放前面的话,表还没建,查列就炸了。
+        _bt_cols = set(db.query_df("SELECT * FROM backtest_run LIMIT 0").columns)
+        if "data_source" not in _bt_cols:
+            db.execute("ALTER TABLE backtest_run ADD COLUMN data_source VARCHAR")
+            logger.info("backtest_run_data_source_column_added")
 
         logger.info("duckdb_init_complete", path=db_path)
 
@@ -769,11 +779,17 @@ def save_backtest_run(
     symbol: str,
     strategy: str,
     metrics: dict,
+    data_source: str = "real",
 ) -> str:
-    """把一次 backtest 的真实指标落盘,给桌面风险指标面板用
+    """把一次 backtest 的真实指标落盘,给桌面回测指标面板用
 
     metrics 期望键(total_return / sharpe / sortino / max_drawdown / win_rate /
     n_trades), 缺字段置 None, 不抛错。
+
+    data_source 是**这组指标跑在什么数据上**:real(库里真行情)或
+    synthetic(随机合成,非真实市场)。不落这一列,合成行情跑出来的
+    Sharpe 与真行情跑出来的 Sharpe 在读的人眼里没有区别 —— 那一栏
+    会把随机游走当成回测结论展示出去。
     """
     import uuid
 
@@ -782,13 +798,14 @@ def save_backtest_run(
     with DuckDBStorage() as db:
         db.execute(
             "INSERT INTO backtest_run "
-            "(run_id, symbol, strategy, total_return, sharpe, sortino, "
+            "(run_id, symbol, strategy, data_source, total_return, sharpe, sortino, "
             " max_drawdown, win_rate, n_trades) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 run_id,
                 symbol,
                 strategy,
+                data_source,
                 metrics.get("total_return"),
                 metrics.get("sharpe"),
                 metrics.get("sortino"),
@@ -802,6 +819,7 @@ def save_backtest_run(
         run_id=run_id,
         symbol=symbol,
         strategy=strategy,
+        data_source=data_source,
         sharpe=metrics.get("sharpe"),
     )
     return run_id
@@ -894,14 +912,14 @@ def load_latest_backtest_run(symbol: str | None = None) -> dict | None:
             return None
         if symbol:
             df = db.query_df(
-                "SELECT run_id, ran_at, symbol, strategy, total_return, sharpe, "
+                "SELECT run_id, ran_at, symbol, strategy, data_source, total_return, sharpe, "
                 "sortino, max_drawdown, win_rate, n_trades FROM backtest_run "
                 "WHERE symbol = ? ORDER BY ran_at DESC LIMIT 1",
                 [bare_symbol(symbol)],
             )
         else:
             df = db.query_df(
-                "SELECT run_id, ran_at, symbol, strategy, total_return, sharpe, "
+                "SELECT run_id, ran_at, symbol, strategy, data_source, total_return, sharpe, "
                 "sortino, max_drawdown, win_rate, n_trades FROM backtest_run "
                 "ORDER BY ran_at DESC LIMIT 1"
             )
@@ -913,6 +931,8 @@ def load_latest_backtest_run(symbol: str | None = None) -> dict | None:
         "ran_at": str(r["ran_at"]),
         "symbol": r["symbol"],
         "strategy": r["strategy"],
+        # 老库补出来的那几行没有这一列 —— 读不到就当"来源不明",不猜。
+        "data_source": (str(r["data_source"]) if r["data_source"] is not None else None),
         "total_return": float(r["total_return"]) if r["total_return"] is not None else None,
         "sharpe": float(r["sharpe"]) if r["sharpe"] is not None else None,
         "sortino": float(r["sortino"]) if r["sortino"] is not None else None,

@@ -36,6 +36,9 @@ EXEMPT_JOBS = {
     ("ship.yml", "build-wheel"): "发布流水线自己的构建步骤",
     ("ship.yml", "build-standalone"): "发布流水线自己的构建步骤",
     ("ship.yml", "ship"): "发布动作本身,不是对构件的检查",
+    # 这一档在另一个仓上跑,不是本仓对外的检查面:README 那张表讲的是
+    # 用户装到手上的东西经过了什么检查,这一档不在其中。
+    ("ci-mirror-check.yml", "mirror-check"): "在另一个仓上跑,不属于本仓对外的检查面",
 }
 
 

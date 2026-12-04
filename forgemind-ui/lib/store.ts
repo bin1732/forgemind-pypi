@@ -70,6 +70,9 @@ export interface LatestBacktest {
   ran_at: string;
   symbol: string;
   strategy: string;
+  // 数据来源:real=库里真行情;synthetic=随机合成(非真实市场)。
+  // 没有这一列的老记录读不到,显示成"来源不明",不猜。
+  data_source?: string | null;
   total_return: number | null;
   sharpe: number | null;
   sortino: number | null;

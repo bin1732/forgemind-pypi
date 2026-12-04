@@ -485,10 +485,13 @@ def cmd_backtest(args):
 
         symbol_label = str(price_df["symbol"].iloc[0]) if "symbol" in price_df.columns else "?"
 
+        # 数据来源要跟着这组指标一起落盘:用随机行情跑出来的指标,落库
+        # 后再读出来的人(桌面面板、MCP)分不出它不是真实回测结果。
         run_id = save_backtest_run(
             symbol=symbol_label,
             strategy=args.strategy,
             metrics=metrics,
+            data_source="synthetic" if "模拟数据" in real_data_note else "real",
         )
         print(f"\n  Backtest run saved: {run_id}")
     except LocalStoreWriteError as _write:
@@ -772,6 +775,13 @@ def cmd_pick(args):
             f"    forgemind etl --symbols {','.join(list(short)[:3])} "
             f"--start 2022-01-01 --end 2024-12-31"
         )
+        # 下一步要给一条**真能跑通**的:没装 A 股数据源时,上面那条 etl
+        # 命令会直接报"akshare 未安装" —— 只说"去拉数据"却不说先装
+        # 数据源,用户照做还是不通。
+        import importlib.util
+
+        if importlib.util.find_spec("akshare") is None:
+            print("    (拉 A 股行情要先装数据源:pip install 'forgemind[cn]')")
         return
     if not picks:
         print("\n=== Top 0 picks ===\n")
