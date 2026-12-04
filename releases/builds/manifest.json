@@ -1,22 +1,22 @@
 {
   "version": "latest",
   "assets": [
-    "forgemind-2026.9.3.post103-linux",
-    "forgemind-2026.9.3.post103-macos",
-    "forgemind-2026.9.3.post103-py3-none-any.whl",
-    "forgemind-2026.9.3.post103-windows-x64.exe",
-    "forgemind-2026.9.3.post103.tar.gz"
+    "forgemind-2026.9.3.post104-linux",
+    "forgemind-2026.9.3.post104-macos",
+    "forgemind-2026.9.3.post104-py3-none-any.whl",
+    "forgemind-2026.9.3.post104-windows-x64.exe",
+    "forgemind-2026.9.3.post104.tar.gz"
   ],
   "sizes": {
-    "forgemind-2026.9.3.post103-linux": 211391752,
-    "forgemind-2026.9.3.post103-macos": 138339168,
-    "forgemind-2026.9.3.post103-py3-none-any.whl": 245998,
-    "forgemind-2026.9.3.post103-windows-x64.exe": 167293523,
-    "forgemind-2026.9.3.post103.tar.gz": 1382166
+    "forgemind-2026.9.3.post104-linux": 211391808,
+    "forgemind-2026.9.3.post104-macos": 138344944,
+    "forgemind-2026.9.3.post104-py3-none-any.whl": 247951,
+    "forgemind-2026.9.3.post104-windows-x64.exe": 167299526,
+    "forgemind-2026.9.3.post104.tar.gz": 1386627
   },
-  "build_id": "47330453791",
+  "build_id": "47353966354",
   "source_repo": "bin1732/forgemind-pypi",
-  "source_commit": "6446267e255c7ec620855b9dcb1fe54a43ab16f2",
-  "published_version": "2026.9.3.post103",
+  "source_commit": "bfeae0a351adc2426ebabcc8dd3dee75e7e4f1e9",
+  "published_version": "2026.9.3.post104",
   "install": "pip install --extra-index-url https://bin1732.github.io/forgemind-pypi/pypi/simple/forgemind/ forgemind"
 }
