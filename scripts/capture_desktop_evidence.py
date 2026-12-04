@@ -497,12 +497,15 @@ def capture(args: argparse.Namespace) -> int:
     source_data = REPO / "data"
     if source_data.is_dir():
         shutil.copytree(source_data, work_data / "data", dirs_exist_ok=True)
+    # 指向的是**复制出来的那份** data 目录(库里在 data/duckdb/main.db)——
+    # 指错了目录,后端会建一个空库,面板上就成"还没有组合快照"。
+    data_dir = work_data / "data"
     backend = start_backend(
         python_exe,
         port,
         backend_log,
         extra_origins=[f"http://127.0.0.1:{static_port}"],
-        data_dir=work_data,
+        data_dir=data_dir,
     )
     static = start_static_server(STATIC_OUT, static_port)
 
