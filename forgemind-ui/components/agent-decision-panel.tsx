@@ -42,6 +42,9 @@ export function AgentDecisionPanel() {
   const currentSymbol = useAppStore((s) => s.currentSymbol);
   const agentDecisions = useAppStore((s) => s.agentDecisions);
   const dataError = useAppStore((s) => s.dataError);
+  // 停在人工审批前的那份决策 —— 它还没落库,面板上要单独标出来,
+  // 否则读的人分不出"这份还没批"与"这份已经落库"。
+  const pending = useAppStore((s) => s.pendingAgentDecision);
 
   const votes = (agentDecisions ?? []).map((d) => ({
     agent: d.agent,
@@ -145,6 +148,13 @@ export function AgentDecisionPanel() {
           </div>
         </div>
       </div>
+
+      {pending && (
+        <div className="mb-3 rounded border border-amber-200 bg-amber-50 p-2 text-[11px] leading-snug text-amber-900">
+          {pending.symbol} 的这份决策停在人工审批前,还没落库 —— 拍板之后它才会进
+          portfolio_decision 表。下面的投票是**已经落库**的那一份。
+        </div>
+      )}
 
       {/* 四档都列出来:买入/卖出/持有/无数据。少列一档,看到的票数就
           跟真实票数对不上 —— 6 个 Agent 里没接数据源的那几个到底算不算

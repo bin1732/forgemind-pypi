@@ -257,16 +257,12 @@ def _bundled_real_prices(start: str, end: str):
     内置的是历史事实,不是模拟数据。区间与文件里的数据对不上时,按文件里
     实际有的那段来 —— 少给几根总比给一段编造的强。
     """
-    import pandas as pd
+    from forgemind.core.data import load_bundled_prices
 
-    from forgemind.core.data import bundled_sample_path
-
-    path = bundled_sample_path()
-    df = pd.read_csv(path, parse_dates=["date"]).set_index("date").sort_index()
-    lo, hi = pd.Timestamp(start), pd.Timestamp(end)
-    window = df[(df.index >= lo) & (df.index <= hi)]
+    window = load_bundled_prices(start, end)
     if window.empty:
-        window = df
+        # 区间里没有 —— 给文件里实际有的那段,少给几根总比给一段编造的强
+        window = load_bundled_prices()
     return window
 
 

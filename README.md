@@ -90,6 +90,12 @@ python -m forgemind.api.main --port 8000
 
 `forgemind backtest` 跑的是事件驱动回测。完整研究流水线(**Walk-Forward Optimization · Monte Carlo 稳健性 · 多因子 IC 评估 · LightGBM 训练**)在 `POST /api/v1/pipeline/run`(Tauri 桌面端专用)与 `forgemind.core.pipeline.EndToEndPipeline` Python SDK 中提供;CLI 子命令未单独暴露。
 
+桌面的 K 线在库里还没有这个标的时,画的是**包内置的那份真实历史样本**
+(600519 在 2024 年的日线),并在图上标明:是历史事实,不是编的数,但也不是
+你自己的数据 —— 样本价不会写进组合浮盈的计算(那是 2024 年的价格,拿它
+算浮盈等于用一年多以前的价格冒充现价)。别的标的一根都不给,照样说
+"没有这个标的的行情"。
+
 决策要按真实账户算仓位,而账户只有一个可信来源:库里真落过的组合。`GET /api/v1/portfolio` 返回最近一次落盘的组合(现金、权益、持仓),权益按**最新收盘价重估**过 —— 与桌面上显示的总权益是同一个数;还没有落过时如实返回 `status=empty` 并给出下一步,不会替调用方编一个账户。
 
 装好之后可以直接跑一次研究流程,结果来自真实数据:
@@ -444,11 +450,11 @@ $ forgemind agent --symbol 600519.SH --cash 100000
 
 ```bash
 pytest tests/ -v
-# 696 test files · 10597 tests
+# 697 test files · 10600 tests
 
 # 常规档位:真实业务用例,起真实子进程与真实数据库
 pytest tests/ -m "not heavy"
-# 8757 cases
+# 8760 cases
 
 # 重并发档位:百万级真实运算,单独用更宽的超时执行
 pytest tests/ -m heavy

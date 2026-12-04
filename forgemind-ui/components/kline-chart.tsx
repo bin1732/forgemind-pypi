@@ -27,6 +27,8 @@ interface KlineChartProps {
 export function KlineChart({ symbol: propSymbol, height = 400 }: KlineChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [noData, setNoData] = useState<string | null>(null);
+  // 数据来源的提示(包里内置的真实历史样本时要说明白:那是样本,不是用户的数据)
+  const [dataNote, setDataNote] = useState<string | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
@@ -89,18 +91,22 @@ export function KlineChart({ symbol: propSymbol, height = 400 }: KlineChartProps
     volumeSeriesRef.current = volumeSeries;
 
     // 拉真实 K 线
-    loadKline(symbol).then(({ candles, volumes, message }) => {
+    loadKline(symbol).then(({ candles, volumes, message, note, fromSample }) => {
       if (message) {
         setNoData(message);
+        setDataNote(null);
         setLoading(false);
         return;
       }
       setNoData(null);
+      setDataNote(note ?? null);
       candleSeries.setData(candles);
       volumeSeries.setData(volumes);
       chart.timeScale().fitContent();
-      // 把最后一个 close / 真数据写到 store,让 portfolio-panel 算真 PnL
-      if (candles.length > 0) {
+      // 把最后一个 close / 真数据写到 store,让 portfolio-panel 算真 PnL。
+      // **包内置的样本不写**:那是 2024 年的价格,拿它算组合浮盈等于用
+      // 一年多以前的价格冒充现价。
+      if (candles.length > 0 && !fromSample) {
         const lastClose = candles[candles.length - 1].close;
         useAppStore.getState().setCurrentPrice(symbol, lastClose);
       }
@@ -161,6 +167,11 @@ export function KlineChart({ symbol: propSymbol, height = 400 }: KlineChartProps
           ))}
         </div>
       </div>
+      {dataNote && (
+        <div className="border-b bg-amber-50 px-4 py-1.5 text-[11px] leading-snug text-amber-900">
+          {dataNote}
+        </div>
+      )}
       <div
         ref={containerRef}
         className={cn("w-full", loading && "opacity-50")}
@@ -199,6 +210,8 @@ async function loadKline(symbol: string): Promise<{
   candles: CandlestickData[];
   volumes: HistogramData[];
   message?: string;
+  note?: string;
+  fromSample?: boolean;
 }> {
   const raw = await mcpTool<Record<string, unknown>>(
     "get_kline", { symbol, limit: 250 },
@@ -212,6 +225,7 @@ async function loadKline(symbol: string): Promise<{
     status: string; bars?: { time: number; open: number; high: number;
                               low: number; close: number; volume: number }[];
     message?: string;
+    data_source?: string;
   };
   if (inner) {
     try { r = JSON.parse(inner); }
@@ -222,7 +236,11 @@ async function loadKline(symbol: string): Promise<{
   } else {
     return { candles: [], volumes: [], message: "MCP 返回格式未知" };
   }
-  if (r.status !== "ok" || !r.bars?.length) {
+  // status=ok 是用户自己拉的行情;bundled_sample 是包内置的真实历史样本
+  // (历史事实,不是编的数,但也不是用户的数据)—— 两者都要画出来,后者
+  // 要标明来源。
+  const isSample = r.status === "bundled_sample" || r.data_source === "bundled_sample";
+  if ((r.status !== "ok" && !isSample) || !r.bars?.length) {
     return { candles: [], volumes: [], message: r.message || "暂无该标的的行情数据" };
   }
   return {
@@ -233,5 +251,9 @@ async function loadKline(symbol: string): Promise<{
       time: b.time as Time, value: b.volume,
       color: b.close >= b.open ? "rgba(34,197,94,0.5)" : "rgba(239,68,68,0.5)",
     })),
+    fromSample: isSample,
+    note: isSample
+      ? (r.message ?? "这里显示的是包内置的真实历史样本,不是你自己的数据")
+      : undefined,
   };
 }

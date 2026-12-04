@@ -1261,6 +1261,11 @@ class ForgeMindMCPServer:
             # 表都不存在是很常见的状态(还没跑过 etl),给它自己的说法,
             # 别把 DuckDB 的原始 CatalogException 甩给用户
             if "does not exist" in msg or "Catalog Error" in msg:
+                # 刚装上、还没建过行情库 —— 这是新用户最常见的状态。
+                # 包内置的真实历史样本能顶一阵(标明是样本,不是用户的数据)。
+                sample = self._bundled_sample_response(symbol, start, end)
+                if sample is not None:
+                    return sample
                 return {
                     "status": "no_data",
                     "symbol": symbol,
@@ -1291,7 +1296,14 @@ class ForgeMindMCPServer:
                 "hint": "确认已运行 `forgemind etl` 拉取数据,且 data/duckdb/main.db 可读。",
             }
 
+        # 库里没有这个标的的行情时,给包内置的真实历史样本顶上 ——
+        # 内置的是历史事实,不是编的数;但它是**样本,不是用户自己的数据**,
+        # 所以 status 与 data_source 都要标明,调用方才不会把它当成
+        # "这个标的现在的行情"。
+        sample = self._bundled_sample_response(symbol, start, end)
         if total is None:
+            if sample is not None:
+                return sample
             return {
                 "status": "no_data",
                 "symbol": symbol,
@@ -1299,6 +1311,8 @@ class ForgeMindMCPServer:
                 "message": "本地没有任何行情数据。先运行 `forgemind etl` 拉取 K 线。",
             }
         if df is None or len(df) == 0:
+            if sample is not None:
+                return sample
             return {
                 "status": "empty",
                 "symbol": symbol,
@@ -1334,6 +1348,68 @@ class ForgeMindMCPServer:
             "end": bars[-1]["date"],
             "provider": df["provider"].iloc[-1] if "provider" in df.columns else None,
             "bars": bars,
+        }
+
+    def _bundled_sample_response(
+        self,
+        symbol: str,
+        start: str | None = None,
+        end: str | None = None,
+    ) -> dict | None:
+        """包里内置的真实历史行情 —— 库里没有这个标的时顶上。
+
+        内置的是历史事实,不是编的数;但它是**样本,不是用户自己的数据**,
+        所以 status 与 data_source 都要写明,调用方才不会把它当成"这个标的
+        现在的行情"。只有样本覆盖的那个标的有内置行情,别的标的返回 None
+        (调用方照旧说没有数据 —— 不能给一份不相干的行情充数)。
+        """
+        from forgemind.core.data import (
+            BUNDLED_SAMPLE_SYMBOL,
+            load_bundled_prices,
+        )
+        from forgemind.core.data.storage import bare_symbol
+
+        if bare_symbol(symbol) != BUNDLED_SAMPLE_SYMBOL:
+            return None
+        df = load_bundled_prices(start, end)
+        if df is None or df.empty:
+            # 请求的区间里没有样本数据:给文件里实际有的那段,并说明白
+            df = load_bundled_prices()
+            if df is None or df.empty:
+                return None
+
+        bars = []
+        for r in df.reset_index().to_dict("records"):
+            d = r["date"]
+            date_str = d.strftime("%Y-%m-%d") if hasattr(d, "strftime") else str(d)
+            bars.append(
+                {
+                    "date": date_str,
+                    "time": self._epoch_seconds(d, date_str),
+                    "open": float(r["open"]),
+                    "high": float(r["high"]),
+                    "low": float(r["low"]),
+                    "close": float(r["close"]),
+                    "volume": float(r["volume"] or 0),
+                }
+            )
+        return {
+            "status": "bundled_sample",
+            "data_source": "bundled_sample",
+            "symbol": symbol,
+            "n_bars": len(bars),
+            "start": bars[0]["date"],
+            "end": bars[-1]["date"],
+            "bars": bars,
+            "message": (
+                f"库里没有 {symbol} 的 K 线,这里给的是包内置的真实历史样本"
+                f"({BUNDLED_SAMPLE_SYMBOL},2024 年)—— 是历史事实,不是编的数,"
+                "但也不是你自己的数据。"
+            ),
+            "hint": (
+                "要自己的数据:forgemind etl --symbols "
+                f"{bare_symbol(symbol)} --start 2024-01-01 --end 2024-12-31"
+            ),
         }
 
     async def _tool_query_portfolio(self) -> dict:
